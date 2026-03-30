@@ -1,0 +1,1930 @@
+import { useEffect, useRef, useState } from 'react';
+import { 
+  Book, 
+  Code, 
+  Terminal, 
+  Zap, 
+  CheckCircle, 
+  ChevronRight, 
+  Menu, 
+  X,
+  Copy,
+  Check,
+  ExternalLink,
+  Server,
+  Layers,
+  PlayCircle
+} from 'lucide-react';
+
+type DocSection = {
+  id: string;
+  title: string;
+  icon: any;
+  subsections?: { id: string; title: string }[];
+};
+
+type CodeBlockProps = {
+  code: string;
+  language?: string;
+  title?: string;
+};
+
+const docSections: DocSection[] = [
+  {
+    id: 'introduction',
+    title: 'Introduction',
+    icon: Book,
+    subsections: [
+      { id: 'overview', title: 'Overview' },
+      { id: 'features', title: 'Features' },
+      { id: 'quickstart', title: 'Quick Start' },
+    ],
+  },
+  {
+    id: 'sdk-nodejs',
+    title: 'Node.js SDK',
+    icon: Code,
+    subsections: [
+      { id: 'installation', title: 'Installation' },
+      { id: 'tracing', title: 'Tracing' },
+      { id: 'bridge-mode', title: 'Bridge Mode' },
+      { id: 'production', title: 'Production Observability' },
+      { id: 'evaluation', title: 'Evaluation' },
+      { id: 'api-reference', title: 'API Reference' },
+    ],
+  },
+  {
+    id: 'sdk-python',
+    title: 'Python SDK',
+    icon: Terminal,
+    subsections: [
+      { id: 'py-installation', title: 'Installation' },
+      { id: 'py-tracing', title: 'Tracing' },
+      { id: 'py-bridge-mode', title: 'Bridge Mode' },
+      { id: 'py-production', title: 'Production Observability' },
+      { id: 'py-evaluation', title: 'Evaluation' },
+      { id: 'py-api-reference', title: 'API Reference' },
+    ],
+  },
+  {
+    id: 'platform',
+    title: 'Platform Testing',
+    icon: PlayCircle,
+    subsections: [
+      { id: 'test-runs', title: 'Creating Test Runs' },
+      { id: 'chat-testing', title: 'Chat Testing' },
+      { id: 'evaluations', title: 'Evaluations' },
+      { id: 'agents', title: 'Managing Agents' },
+    ],
+  },
+  {
+    id: 'api',
+    title: 'API Reference',
+    icon: Server,
+    subsections: [
+      { id: 'authentication', title: 'Authentication' },
+      { id: 'endpoints', title: 'Endpoints' },
+      { id: 'errors', title: 'Error Handling' },
+    ],
+  },
+];
+
+const CodeBlock = ({ code, title }: CodeBlockProps) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="my-6 rounded-xl overflow-hidden border border-subtle shadow-card">
+      {title && (
+        <div className="px-4 py-2.5 bg-dark-secondary border-b border-subtle flex items-center justify-between">
+          <span className="text-xs font-mono text-text-secondary">{title}</span>
+          <button
+            onClick={handleCopy}
+            className="p-1.5 hover:bg-dark-primary rounded-lg transition-colors"
+          >
+            {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4 text-text-secondary" />}
+          </button>
+        </div>
+      )}
+      <pre className="bg-dark-primary p-4 overflow-x-auto visible-scroll">
+        <code className="text-sm font-mono text-text-primary">{code}</code>
+      </pre>
+    </div>
+  );
+};
+
+const FeatureCard = ({ icon: Icon, title, description }: { icon: any; title: string; description: string }) => (
+  <div className="card-surface p-5">
+    <div className="w-10 h-10 rounded-xl bg-dark-primary border border-subtle flex items-center justify-center mb-4">
+      <Icon className="w-5 h-5 text-text-primary" />
+    </div>
+    <h3 className="font-heading text-lg font-semibold mb-2">{title}</h3>
+    <p className="text-sm text-text-secondary leading-relaxed">{description}</p>
+  </div>
+);
+
+const Table = ({ headers, rows }: { headers: string[]; rows: string[][] }) => (
+  <div className="my-6 overflow-hidden rounded-xl border border-subtle">
+    <table className="w-full">
+      <thead>
+        <tr className="bg-dark-secondary">
+          {headers.map((header, i) => (
+            <th key={i} className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">
+              {header}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-subtle">
+        {rows.map((row, i) => (
+          <tr key={i} className="hover:bg-dark-secondary/50 transition-colors">
+            {row.map((cell, j) => (
+              <td key={j} className="px-4 py-3 text-sm text-text-primary">
+                <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">{cell}</code>
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+const InfoBox = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div className="my-6 p-5 rounded-xl bg-dark-secondary border border-subtle">
+    <h4 className="font-semibold mb-2 flex items-center gap-2">
+      <Zap className="w-4 h-4 text-text-primary" />
+      {title}
+    </h4>
+    <div className="text-sm text-text-secondary leading-relaxed">
+      {children}
+    </div>
+  </div>
+);
+
+const Introduction = () => (
+  <div className="space-y-8">
+    <div>
+      <h1 className="text-4xl font-bold mb-4">Welcome to The Forge</h1>
+      <p className="text-lg text-text-secondary leading-relaxed mb-6">
+        The Forge is a comprehensive AI agent testing and observability platform designed for teams 
+        building production-ready AI agents. Whether you're developing a simple chatbot or a complex 
+        multi-tool agent system, The Forge provides the infrastructure you need to test, evaluate, 
+        and monitor your agents with confidence.
+      </p>
+      <p className="text-text-secondary leading-relaxed">
+        Our platform bridges the gap between development and production by offering SDKs that work 
+        seamlessly in both environments. During development, use bridge mode to test existing agents 
+        without any code changes. In production, deploy our lightweight middleware to capture real 
+        user interactions and trace every LLM call automatically.
+      </p>
+
+      <div className="grid md:grid-cols-3 gap-4 my-8">
+        <FeatureCard
+          icon={Layers}
+          title="Multi-Language SDKs"
+          description="Native SDKs for Node.js and Python with automatic LLM tracing and context propagation. Support for all major LLM providers including OpenAI, Anthropic, Google, and more."
+        />
+        <FeatureCard
+          icon={Zap}
+          title="Bridge Mode"
+          description="Test existing agents without code changes. Simply configure your agent's HTTP endpoint and start running comprehensive test suites immediately."
+        />
+        <FeatureCard
+          icon={CheckCircle}
+          title="Evaluation System"
+          description="Built-in scorers and evaluation datasets to measure agent performance across 5 key dimensions: Functional Correctness, Tool Competence, Reasoning Quality, Reliability, and Safety."
+        />
+      </div>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="features">Key Features</h2>
+      
+      <div className="space-y-6">
+        <div>
+          <h3 className="text-lg font-semibold mb-2">Automatic LLM Tracing</h3>
+          <p className="text-text-secondary leading-relaxed mb-3">
+            The Forge SDKs automatically intercept and trace all LLM API calls without requiring 
+            changes to your existing code. We support all major providers including OpenAI, 
+            Anthropic, Google (Gemini), Groq, Mistral, Cohere, Together, Fireworks, and local 
+            deployments like Ollama, vLLM, and LM Studio.
+          </p>
+        </div>
+
+        <div>
+          <h3 className="text-lg font-semibold mb-2">Distributed Tracing</h3>
+          <p className="text-text-secondary leading-relaxed mb-3">
+            Our MLflow-style tracing system automatically maintains parent-child relationships 
+            between spans, giving you complete visibility into your agent's execution flow. 
+            Each trace captures inputs, outputs, latency, token usage, and custom metadata.
+          </p>
+        </div>
+
+        <div>
+          <h3 className="text-lg font-semibold mb-2">Five-Dimensional Evaluation</h3>
+          <p className="text-text-secondary leading-relaxed">
+            Every test run evaluates your agent across five critical dimensions to ensure 
+            production readiness. The platform generates detailed reports with actionable 
+            insights and recommendations for improvement.
+          </p>
+        </div>
+      </div>
+
+      <ul className="space-y-3 mt-6">
+        {[
+          'Automatic LLM call capture (OpenAI, Anthropic, Google, Groq, Mistral, and more)',
+          'MLflow-style distributed tracing with parent-child span relationships',
+          'Bridge mode for testing without code modifications',
+          'Production middleware for live traffic observability',
+          'Evaluation datasets with multiple scoring functions',
+          'Five-dimensional agent assessment: Functional, Tool Use, Reasoning, Reliability, Safety',
+          'Real-time dashboard with analytics and insights',
+        ].map((feature, i) => (
+          <li key={i} className="flex items-start gap-3">
+            <CheckCircle className="w-5 h-5 text-success mt-0.5 flex-shrink-0" />
+            <span className="text-text-primary">{feature}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="quickstart">Quick Start</h2>
+      <p className="text-text-secondary mb-4">
+        Get started with The Forge in under 2 minutes. Install the SDK for your platform and 
+        start tracing your agent's execution immediately.
+      </p>
+
+      <CodeBlock
+        title="Install the SDK"
+        code={`# Node.js
+npm install @theforge/sdk
+
+# Python
+pip install theforge`}
+      />
+
+      <CodeBlock
+        title="Basic Tracing (Node.js)"
+        code={`import { trace, SpanType } from '@theforge/sdk';
+
+// Automatically trace function calls
+const searchTool = trace(
+  async (query) => {
+    const results = await webSearch(query);
+    return results;
+  },
+  { name: 'web_search', spanType: SpanType.TOOL }
+);`}
+      />
+
+      <CodeBlock
+        title="Basic Tracing (Python)"
+        code={`from theforge import trace, SpanType
+
+@trace(span_type=SpanType.TOOL)
+async def search_tool(query: str):
+    results = await web_search(query)
+    return results`}
+      />
+
+      <InfoBox title="Pro Tip">
+        You can start using The Forge without modifying any code by using Bridge Mode. 
+        Simply configure your existing HTTP endpoint and the SDK will wrap it for testing.
+      </InfoBox>
+    </div>
+  </div>
+);
+
+const NodeJSSDK = () => (
+  <div className="space-y-8">
+    <div>
+      <h1 className="text-3xl font-bold mb-4">Node.js SDK</h1>
+      <p className="text-text-secondary leading-relaxed">
+        The Forge Node.js SDK provides comprehensive tracing, evaluation, and observability 
+        capabilities for JavaScript and TypeScript AI agents. Built with both CommonJS and 
+        ES modules support, the SDK integrates seamlessly into any Node.js project.
+      </p>
+      <p className="text-text-secondary leading-relaxed mt-4">
+        The SDK automatically captures LLM calls from all major providers, maintains trace 
+        context across async operations using AsyncLocalStorage, and provides both decorator 
+        and manual APIs for custom instrumentation.
+      </p>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="installation">Installation</h2>
+      <p className="text-text-secondary mb-4">
+        Install the SDK using your preferred package manager. The SDK has minimal dependencies 
+        and works with Node.js 16 and above.
+      </p>
+      
+      <CodeBlock
+        code={`npm install @theforge/sdk
+
+# Or with yarn
+yarn add @theforge/sdk
+
+# Or with pnpm
+pnpm add @theforge/sdk`}
+      />
+
+      <InfoBox title="TypeScript Support">
+        The SDK includes full TypeScript definitions out of the box. No additional 
+        configuration needed - just import and start using with full type safety.
+      </InfoBox>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="tracing">Tracing</h2>
+      <p className="text-text-secondary mb-4">
+        The SDK provides multiple ways to instrument your code with traces. The automatic 
+        LLM capture works without any configuration, while manual tracing gives you full 
+        control over span creation and attributes.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Automatic LLM Capture</h3>
+      <p className="text-text-secondary mb-4">
+        The SDK automatically patches popular LLM libraries (OpenAI, Anthropic, etc.) to 
+        capture all API calls. No code changes required - just import the SDK at the 
+        entry point of your application.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Manual Tracing</h3>
+
+      <CodeBlock
+        title="Using the trace Decorator"
+        code={`const { trace, SpanType, startSpan, withSpan } = require('@theforge/sdk');
+
+// Decorator approach for functions
+const myTool = trace(
+  async (input) => {
+    // Your tool logic here
+    const result = await performAction(input);
+    return result;
+  },
+  { 
+    name: 'my_tool', 
+    spanType: SpanType.TOOL,
+    attributes: { version: '1.0', category: 'search' }
+  }
+);
+
+// You can also extract span name from arguments
+const getUser = trace(
+  async (userId) => { /* ... */ },
+  { nameFrom: 0 } // Uses first argument as span name
+);`}
+      />
+
+      <CodeBlock
+        title="Manual Span Creation"
+        code={`async function processRequest() {
+  const span = await startSpan('process_request', SpanType.CHAIN);
+  try {
+    // Add custom attributes
+    span.setAttribute('input_size', 100);
+    span.setAttribute('user_id', 'user_123');
+    
+    // Perform your work
+    const result = await someWork();
+    
+    // End span with output
+    span.end({ output: result });
+    return result;
+  } catch (error) {
+    // End span with error
+    span.end({ error: error.message });
+    throw error;
+  }
+}`}
+      />
+
+      <CodeBlock
+        title="Using withSpan Helper"
+        code={`// Run a function inside a span automatically
+const result = await withSpan(
+  'process_data',
+  async () => {
+    return await processData();
+  },
+  { spanType: SpanType.CHAIN }
+);`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Span Types</h3>
+      <p className="text-text-secondary mb-4">
+        Use the appropriate span type to categorize your operations. This helps with 
+        filtering and analysis in the dashboard.
+      </p>
+      
+      <Table 
+        headers={['Type', 'Description', 'Use Case']}
+        rows={[
+          ['SpanType.LLM', 'LLM API calls (auto-captured)', 'OpenAI, Anthropic, etc.'],
+          ['SpanType.TOOL', 'Tool/function calls', 'Search, calculator, API calls'],
+          ['SpanType.RETRIEVER', 'RAG retrieval operations', 'Vector DB queries, document search'],
+          ['SpanType.CHAIN', 'Multi-step workflows', 'Sequential operations'],
+          ['SpanType.AGENT', 'Agent execution', 'Full agent runs'],
+          ['SpanType.EMBEDDING', 'Embedding generation', 'Text embeddings'],
+          ['SpanType.CUSTOM', 'User-defined spans', 'Any custom operation'],
+        ]}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="bridge-mode">Bridge Mode</h2>
+      <p className="text-text-secondary mb-4">
+        Bridge mode is the fastest way to start testing your agent. It creates a proxy 
+        server that wraps your existing HTTP endpoint, capturing all traces without 
+        requiring any code changes to your agent.
+      </p>
+      <p className="text-text-secondary mb-4">
+        This is ideal for teams who want to evaluate their agent before integrating 
+        the SDK directly into their codebase.
+      </p>
+
+      <CodeBlock
+        title="Bridge Mode Configuration"
+        code={`const { configure } = require('@theforge/sdk');
+
+configure({
+  // Agent identification
+  name: "Web Research Agent",
+  description: "An agent that searches the web and answers questions",
+  
+  // Your existing agent endpoint
+  url: "http://localhost:3000",
+  chat: {
+    endpoint: "/chat",
+    messageField: "message",
+    contextField: "context",
+    responseTextField: "text",
+    toolCallsField: "tool_calls",
+  },
+  
+  // Optional: Agent metadata for better test plans
+  tools: [
+    { name: "search", description: "Search the web for information" },
+    { name: "scrape", description: "Scrape content from URLs" }
+  ],
+  systemPrompt: "You are a helpful research assistant...",
+  model: "gpt-4o",
+  
+  // Optional: Authentication for calling your agent
+  auth: { 
+    type: "bearer", 
+    token: "your-agent-token" 
+  },
+  
+  // Bridge server configuration
+  bridgePort: 4000,
+});
+
+console.log("Bridge mode started on http://localhost:4000");`}
+      />
+
+      <InfoBox title="How Bridge Mode Works">
+        The bridge server receives requests, forwards them to your agent, captures the 
+        response and any traces, then returns the result. Your agent runs unchanged at 
+        its original URL while the bridge provides the testing interface.
+      </InfoBox>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Authentication Options</h3>
+      <p className="text-text-secondary mb-4">
+        Configure how the bridge authenticates with your agent:
+      </p>
+      
+      <Table 
+        headers={['Type', 'Configuration', 'Description']}
+        rows={[
+          ['none', '{ type: "none" }', 'No authentication'],
+          ['bearer', '{ type: "bearer", token: "xxx" }', 'Bearer token in Authorization header'],
+          ['api_key', '{ type: "api_key", token: "xxx" }', 'API key in X-API-Key header'],
+          ['basic', '{ type: "basic", username: "u", password: "p" }', 'HTTP Basic Auth'],
+        ]}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="production">Production Observability</h2>
+      <p className="text-text-secondary mb-4">
+        The <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">observe()</code> 
+        middleware captures traces from production traffic and ships them to The Forge platform. 
+        It's designed to be lightweight and non-blocking, with batching and retry logic built in.
+      </p>
+      <p className="text-text-secondary mb-4">
+        The middleware integrates with popular frameworks including Express, Fastify, and Koa.
+      </p>
+
+      <CodeBlock
+        title="Express Middleware"
+        code={`const express = require('express');
+const { observe } = require('@theforge/sdk');
+
+const app = express();
+
+// Add observability middleware
+observe({
+  name: "Production Agent",
+  app,  // Express app instance
+  chatEndpoint: "/chat",  // Endpoint to instrument
+  platformUrl: "http://localhost:8080",  // Forge platform URL
+  apiKey: "af_xxx",  // API key for authentication
+  
+  // Optional configuration
+  captureInput: true,      // Capture request bodies
+  captureOutput: true,     // Capture response bodies
+  batchSize: 10,           // Flush batch size
+  flushIntervalMs: 5000,   // Auto-flush interval (ms)
+});
+
+app.listen(3000, () => {
+  console.log("Server running with observability enabled");
+});`}
+      />
+
+      <CodeBlock
+        title="Fastify Middleware"
+        code={`const fastify = require('fastify')();
+const { observe } = require('@theforge/sdk');
+
+observe({
+  name: "Production Agent",
+  app: fastify,
+  platformUrl: "http://localhost:8080",
+  apiKey: "af_xxx",
+});
+
+fastify.post('/chat', async (request, reply) => {
+  return { response: "Hello!" };
+});
+
+fastify.listen({ port: 3000 });`}
+      />
+
+      <InfoBox title="Performance Impact">
+        The middleware is designed for minimal overhead. Traces are batched and sent 
+        asynchronously, so request latency is not affected. Memory usage is bounded 
+        with configurable batch sizes and automatic flushing.
+      </InfoBox>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Configuration Options</h3>
+      <Table 
+        headers={['Option', 'Default', 'Description']}
+        rows={[
+          ['name', '(required)', 'Agent name for identification'],
+          ['app', '(required)', 'Framework app instance'],
+          ['platformUrl', '(required)', 'Forge platform URL'],
+          ['apiKey', '(required)', 'API key for trace ingestion'],
+          ['chatEndpoint', '"/chat"', 'Endpoint to instrument'],
+          ['captureInput', 'true', 'Capture request body'],
+          ['captureOutput', 'true', 'Capture response body'],
+          ['batchSize', '10', 'Traces per batch'],
+          ['flushIntervalMs', '5000', 'Auto-flush interval'],
+        ]}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="evaluation">Evaluation</h2>
+      <p className="text-text-secondary mb-4">
+        The evaluation system allows you to test your agent against predefined datasets 
+        and score the results using various metrics. You can run evaluations locally 
+        during development or through the platform for comprehensive testing.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Built-in Scorers</h3>
+      <p className="text-text-secondary mb-4">
+        The SDK includes several scoring functions out of the box, each optimized for 
+        different types of evaluation:
+      </p>
+
+      <Table 
+        headers={['Scorer', 'Description', 'Default Threshold']}
+        rows={[
+          ['exact_match', 'Exact string/object comparison', '1.0'],
+          ['contains', 'Checks if expected content is in output', '1.0'],
+          ['precision_recall_f1', 'Token-level precision, recall, F1', '0.6'],
+          ['json_structural_match', 'JSON key/path overlap score', '0.7'],
+          ['cosine_similarity', 'Vector similarity (dense or BoW)', '0.75'],
+        ]}
+      />
+
+      <CodeBlock
+        title="Running Evaluations"
+        code={`const { 
+  runEvalDataset, 
+  callAgentHttp,
+  scoreExactMatch,
+  scorePrecisionRecallF1,
+  scoreCosineSimilarity
+} = require('@theforge/sdk');
+
+const report = await runEvalDataset(
+  {
+    name: "Agent Evaluation",
+    description: "Test agent responses across different scenarios",
+    test_cases: [
+      {
+        name: "math-question",
+        inputs: { message: "What is 2+2?" },
+        expectations: { output: "4" }
+      },
+      {
+        name: "search-question",
+        inputs: { message: "Who won the 2024 World Series?" },
+        expectations: { output_contains: "Dodgers" }
+      },
+      {
+        name: "json-response",
+        inputs: { message: "Get user data" },
+        expectations: { 
+          output_json: { user: { name: "John", age: 30 } }
+        }
+      }
+    ]
+  },
+  {
+    agentFn: async (inputs) => {
+      return callAgentHttp("http://localhost:3000", inputs);
+    },
+    scorers: ["precision_recall_f1", "cosine_similarity"],
+    thresholds: { precision_recall_f1: 0.6 },
+    verbose: true
+  }
+);
+
+console.log("Evaluation complete!");
+console.log("Overall score:", report.overall_score);
+console.log("Passed:", report.passed, "/", report.total);`}
+      />
+
+      <CodeBlock
+        title="Using Custom Scorers"
+        code={`const { runEvalDataset } = require('@theforge/sdk');
+
+// Define a custom scorer
+const customScorer = async (output, expected) => {
+  // Your custom scoring logic
+  const score = calculateScore(output, expected);
+  return {
+    score,
+    reason: score > 0.7 ? 'Good response' : 'Needs improvement'
+  };
+};
+
+const report = await runEvalDataset(dataset, {
+  agentFn: myAgentFunction,
+  scorers: [customScorer],
+  thresholds: { customScorer: 0.7 }
+});`}
+      />
+
+      <InfoBox title="Evaluation Best Practices">
+        Start with a small dataset (5-10 test cases) to validate your setup, then 
+        expand to cover edge cases and failure modes. Use multiple scorers to get 
+        a comprehensive view of agent performance.
+      </InfoBox>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="api-reference">API Reference</h2>
+      <p className="text-text-secondary mb-4">
+        Complete reference for all exported functions and classes from the Node.js SDK.
+      </p>
+      
+      <h3 className="text-xl font-semibold mt-6 mb-3">Core Functions</h3>
+      <CodeBlock
+        code={`// Tracing
+trace(fn, options)           // Decorator for function tracing
+startSpan(name, type)        // Create manual span
+withSpan(name, fn, options)  // Run function inside span
+getActiveSpan()              // Get current active span
+
+// Configuration
+configure(options)           // Configure bridge mode
+observe(options)             // Production middleware
+
+// Evaluation
+runEvalDataset(dataset, config)  // Run evaluation dataset
+callAgentHttp(url, inputs)       // HTTP client for agents
+EvalAPIClient                    // Platform API client
+
+// Scorers
+scoreExactMatch(output, expected)
+scoreContains(output, expected)
+scorePrecisionRecallF1(output, expected)
+scoreJsonStructuralMatch(output, expected)
+scoreCosineSimilarity(output, expected)`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">SpanType Enum</h3>
+      <CodeBlock
+        code={`import { SpanType } from '@theforge/sdk';
+
+SpanType.LLM        // LLM API calls
+SpanType.TOOL       // Tool/function calls
+SpanType.RETRIEVER  // RAG retrieval
+SpanType.CHAIN      // Multi-step workflows
+SpanType.AGENT      // Agent execution
+SpanType.EMBEDDING  // Embedding generation
+SpanType.CUSTOM     // Custom spans`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Configure Options</h3>
+      <CodeBlock
+        code={`configure({
+  name: string,              // Agent name (required)
+  description?: string,      // Agent description
+  url: string,               // Agent base URL
+  chat: {
+    endpoint: string,        // Chat endpoint
+    messageField: string,    // Message field name
+    contextField: string,    // Context field name
+    responseTextField: string,
+    toolCallsField: string,
+  },
+  tools?: Array<{name: string, description: string}>,
+  systemPrompt?: string,
+  model?: string,
+  auth?: {
+    type: 'none' | 'bearer' | 'api_key' | 'basic',
+    token?: string,
+    username?: string,
+    password?: string,
+  },
+  bridgePort?: number,       // Default: 4000
+});`}
+      />
+    </div>
+  </div>
+);
+
+const PythonSDK = () => {
+  const fastApiBridgeCode = `from fastapi import FastAPI
+from theforge import configure
+
+app = FastAPI()
+
+@app.post("/chat")
+async def chat(message: str, context: list = None):
+    # Your agent logic here
+    response = await process_message(message)
+    return { "text": response }
+
+# Configure bridge mode
+if __name__ == "__main__":
+    configure(
+        name="FastAPI Agent",
+        url="http://localhost:8000",
+        chat_endpoint="/chat",
+        bridge_port=4000,
+    )
+    # Run your FastAPI app normally
+    # uvicorn app:app --reload`;
+
+  const fastApiMiddlewareCode = `from fastapi import FastAPI
+from theforge import observe
+
+app = FastAPI()
+
+observe(
+    name="Production Agent",
+    app=app,
+    platform_url="http://localhost:8080",
+    api_key="af_xxx",
+    chat_endpoint="/chat",
+    capture_input=True,
+    capture_output=True,
+    batch_size=10,
+    flush_interval_ms=5000,
+)
+
+@app.post("/chat")
+async def chat(message: str):
+    return { "response": "Hello!" }
+
+# Run with: uvicorn app:app --reload`;
+
+  const flaskMiddlewareCode = `from flask import Flask
+from theforge import observe
+
+app = Flask(__name__)
+
+observe(
+    name="Production Agent",
+    app=app,
+    platform_url="http://localhost:8080",
+    api_key="af_xxx",
+)
+
+@app.route("/chat", methods=["POST"])
+def chat():
+    return { "response": "Hello!" }
+
+if __name__ == "__main__":
+    app.run(port=3000)`;
+
+  const djangoMiddlewareCode = `# settings.py
+MIDDLEWARE = [
+    # ... other middleware
+    'theforge.django.TheForgeMiddleware',
+]
+
+# settings.py - The Forge configuration
+THEFORGE = {
+    'name': 'Production Agent',
+    'platform_url': 'http://localhost:8080',
+    'api_key': 'af_xxx',
+    'chat_endpoint': '/chat',
+}`;
+
+  const customScorerCode = `from theforge import run_eval_dataset
+from typing import Any, Dict
+
+def custom_scorer(output: Any, expected: Dict) -> Dict:
+    """Custom scorer that returns score and reasoning."""
+    # Your scoring logic here
+    score = calculate_score(output, expected)
+    return {
+        "score": score,
+        "reason": "Good response" if score > 0.7 else "Needs improvement"
+    }
+
+report = run_eval_dataset(
+    dataset,
+    agent_fn=my_agent_function,
+    scorers=[custom_scorer],
+    thresholds={ "custom_scorer": 0.7 }
+)`;
+
+  const runningEvaluationsCode = `from theforge import (
+    run_eval_dataset,
+    call_agent_http,
+    EvalDataset,
+    normalize_dataset
+)
+
+# Define your evaluation dataset
+dataset = EvalDataset(
+    name="Agent Evaluation",
+    description="Test agent responses",
+    test_cases=[
+        {
+            "name": "math-question",
+            "inputs": { "message": "What is 2+2?" },
+            "expectations": { "output": "4" }
+        },
+        {
+            "name": "search-question",
+            "inputs": { "message": "Who won 2024 World Series?" },
+            "expectations": { "output_contains": "Dodgers" }
+        },
+        {
+            "name": "json-response",
+            "inputs": { "message": "Get user data" },
+            "expectations": {
+                "output_json": { "user": { "name": "John", "age": 30 } }
+            }
+        }
+    ]
+)
+
+# Run the evaluation
+report = run_eval_dataset(
+    dataset,
+    agent_fn=lambda inputs: call_agent_http("http://localhost:8000", inputs),
+    scorers=["precision_recall_f1", "cosine_similarity"],
+    thresholds={ "precision_recall_f1": 0.6 },
+    verbose=True
+)
+
+print(f"Evaluation complete!")
+print(f"Overall score: {report.overall_score}")
+print(f"Passed: {report.passed}/{report.total}")`;
+
+  const pyCoreFunctionsCode = `# Tracing
+trace(fn, span_type, name)      # Decorator for function tracing
+start_span(name, span_type)     # Context manager for spans
+with_span(name, span_type, fn)  # Run function inside span
+get_active_span()               # Get current active span
+
+# Configuration
+configure(**options)            # Configure bridge mode
+observe(**options)              # Production middleware
+
+# Evaluation
+run_eval_dataset(dataset, config)  # Run evaluation
+call_agent_http(url, inputs)       # HTTP client for agents
+EvalAPIClient                      # Platform API client
+normalize_dataset(data)            # Normalize dataset format
+
+# Scorers
+score_exact_match(output, expected)
+score_contains(output, expected)
+score_precision_recall_f1(output, expected)
+score_json_structural_match(output, expected)
+score_cosine_similarity(output, expected)`;
+
+  const pySpanTypeCode = `from theforge import SpanType
+
+SpanType.LLM        # LLM API calls
+SpanType.TOOL       # Tool/function calls
+SpanType.RETRIEVER  # RAG retrieval
+SpanType.CHAIN      # Multi-step workflows
+SpanType.AGENT      # Agent execution
+SpanType.EMBEDDING  # Embedding generation
+SpanType.CUSTOM     # Custom spans`;
+
+  const pyConfigureCode = `configure(
+    name: str,                    # Agent name (required)
+    description: str = None,      # Agent description
+    url: str,                     # Agent base URL
+    chat_endpoint: str = "/chat",
+    message_field: str = "message",
+    context_field: str = "context",
+    response_text_field: str = "text",
+    tool_calls_field: str = "tool_calls",
+    tools: list = None,
+    system_prompt: str = None,
+    model: str = None,
+    auth: dict = None,
+    bridge_port: int = 4000,
+)`;
+
+  return (
+  <div className="space-y-8">
+    <div>
+      <h1 className="text-3xl font-bold mb-4">Python SDK</h1>
+      <p className="text-text-secondary leading-relaxed">
+        The Forge Python SDK provides the same powerful features as the Node.js SDK,
+        with native Python syntax and full async support. Built for Python 3.8+, the 
+        SDK integrates seamlessly with popular frameworks like FastAPI, Flask, Django, and Starlette.
+      </p>
+      <p className="text-text-secondary leading-relaxed mt-4">
+        The SDK uses Python's contextvars for context propagation, ensuring traces 
+        maintain their parent-child relationships even in complex async applications.
+      </p>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="py-installation">Installation</h2>
+      <p className="text-text-secondary mb-4">
+        Install the SDK using pip or your preferred Python package manager. The SDK 
+        has minimal dependencies and includes type hints for IDE support.
+      </p>
+      
+      <CodeBlock
+        code={`pip install theforge
+
+# Or with poetry
+poetry add theforge
+
+# Or with pipenv
+pipenv install theforge`}
+      />
+
+      <InfoBox title="Python Version Support">
+        The SDK requires Python 3.8 or higher. For the best experience with async 
+        features, we recommend Python 3.10+ which has improved async context handling.
+      </InfoBox>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="py-tracing">Tracing</h2>
+      <p className="text-text-secondary mb-4">
+        The Python SDK provides both decorator-based and context manager approaches 
+        to tracing. Choose the style that best fits your codebase.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Decorator Approach</h3>
+
+      <CodeBlock
+        title="Function Decorator"
+        code={`from theforge import trace, SpanType
+
+# Simple decorator
+@trace
+async def search_tool(query: str):
+    results = await web_search(query)
+    return results
+
+# With options
+@trace(span_type=SpanType.TOOL, name="web_search")
+async def search_with_options(query: str):
+    results = await web_search(query)
+    return results
+
+# Extract name from arguments
+@trace(name_from_arg=0)
+async def get_user(user_id: str):
+    return await fetch_user(user_id)`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Context Manager Approach</h3>
+
+      <CodeBlock
+        title="Using start_span Context Manager"
+        code={`from theforge import start_span, SpanType
+
+async def process_request():
+    with start_span("process_request", SpanType.CHAIN) as span:
+        # Set custom attributes
+        span.set_attribute("input_size", 100)
+        span.set_attribute("user_id", "user_123")
+        
+        # Perform your work
+        result = await some_work()
+        
+        # End with output
+        span.end(output=result)
+        return result`}
+      />
+
+      <CodeBlock
+        title="Error Handling in Spans"
+        code={`from theforge import start_span, SpanType
+
+async def safe_process():
+    with start_span("process", SpanType.CHAIN) as span:
+        try:
+            result = await risky_operation()
+            span.end(output=result)
+            return result
+        except Exception as e:
+            span.end(error=str(e), error_type=type(e).__name__)
+            raise`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Using with_span</h3>
+
+      <CodeBlock
+        title="Running Functions Inside Spans"
+        code={`from theforge import with_span, SpanType
+
+# Run a function inside a span
+result = with_span(
+    "process_data",
+    SpanType.CHAIN,
+    process_data,
+    args=(input_data,),
+    kwargs={"option": "value"}
+)
+
+# Async version
+result = await with_span(
+    "async_process",
+    SpanType.CHAIN,
+    async_process,
+    args=(data,),
+)`}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="py-bridge-mode">Bridge Mode</h2>
+      <p className="text-text-secondary mb-4">
+        Python bridge mode works the same way as Node.js - it creates a proxy server 
+        that wraps your existing agent endpoint. This is perfect for testing Flask, 
+        FastAPI, or any other Python web framework applications.
+      </p>
+
+      <CodeBlock
+        title="Bridge Mode Configuration"
+        code={`from theforge import configure
+
+configure(
+    # Agent identification
+    name="Web Research Agent",
+    description="An agent that searches the web",
+    
+    # Your existing agent endpoint
+    url="http://localhost:8000",
+    chat_endpoint="/chat",
+    message_field="message",
+    context_field="context",
+    response_text_field="text",
+    tool_calls_field="tool_calls",
+    
+    # Optional: Agent metadata
+    tools=[
+        {"name": "search", "description": "Search the web"},
+        {"name": "scrape", "description": "Scrape URL content"}
+    ],
+    system_prompt="You are a helpful assistant...",
+    model="gpt-4o",
+    
+    # Optional: Authentication
+    auth={"type": "bearer", "token": "your-token"},
+    
+    # Bridge server configuration
+    bridge_port=4000,
+)
+
+print("Bridge mode started on http://localhost:4000")`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Example with FastAPI</h3>
+      <CodeBlock
+        title="FastAPI Agent with Bridge Mode"
+        code={fastApiBridgeCode}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="py-production">Production Observability</h2>
+      <p className="text-text-secondary mb-4">
+        The Python <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">observe()</code> 
+        function provides framework-specific middleware for capturing production traces. It supports 
+        FastAPI, Flask, Django, and Starlette out of the box.
+      </p>
+
+      <CodeBlock
+        title="FastAPI Middleware"
+        code={fastApiMiddlewareCode}
+      />
+
+      <CodeBlock
+        title="Flask Middleware"
+        code={flaskMiddlewareCode}
+      />
+
+      <CodeBlock
+        title="Django Middleware"
+        code={djangoMiddlewareCode}
+      />
+
+      <InfoBox title="Async Support">
+        The Python SDK fully supports async applications. The middleware is designed 
+        to work with both sync and async views without blocking the event loop.
+      </InfoBox>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="py-evaluation">Evaluation</h2>
+      <p className="text-text-secondary mb-4">
+        The Python evaluation system mirrors the Node.js functionality with idiomatic 
+        Python APIs. Run evaluations locally during development or integrate with 
+        your CI/CD pipeline.
+      </p>
+
+      <CodeBlock
+        title="Running Evaluations"
+        code={runningEvaluationsCode}
+      />
+
+      <CodeBlock
+        title="Custom Scorers in Python"
+        code={customScorerCode}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Available Scorers</h3>
+      <Table 
+        headers={['Scorer', 'Function', 'Use Case']}
+        rows={[
+          ['exact_match', 'score_exact_match()', 'Exact comparisons'],
+          ['contains', 'score_contains()', 'Content presence checks'],
+          ['precision_recall_f1', 'score_precision_recall_f1()', 'Text similarity'],
+          ['json_structural_match', 'score_json_structural_match()', 'JSON validation'],
+          ['cosine_similarity', 'score_cosine_similarity()', 'Semantic similarity'],
+        ]}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="py-api-reference">API Reference</h2>
+      <p className="text-text-secondary mb-4">
+        Complete reference for all exported functions and classes from the Python SDK.
+      </p>
+      
+      <h3 className="text-xl font-semibold mt-6 mb-3">Core Functions</h3>
+      <CodeBlock
+        code={pyCoreFunctionsCode}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">SpanType Enum</h3>
+      <CodeBlock
+        code={pySpanTypeCode}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Configure Parameters</h3>
+      <CodeBlock
+        code={pyConfigureCode}
+      />
+    </div>
+  </div>
+);
+};
+
+const PlatformTesting = () => {
+  return (
+  <div className="space-y-8">
+    <div>
+      <h1 className="text-3xl font-bold mb-4">Platform Testing Guide</h1>
+      <p className="text-text-secondary leading-relaxed">
+        The Forge platform provides a comprehensive UI for testing and evaluating AI agents. 
+        From the dashboard, you can create test runs, interact with agents via chat, manage 
+        evaluation datasets, and review detailed trace analytics.
+      </p>
+      <p className="text-text-secondary leading-relaxed mt-4">
+        The platform uses a ReAct-based testing approach, where an AI tester analyzes your 
+        agent and generates comprehensive test plans across five key dimensions.
+      </p>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="test-runs">Creating Test Runs</h2>
+      <p className="text-text-secondary mb-4">
+        Test runs are the core evaluation mechanism in The Forge. When you create a test 
+        run, the platform's AI tester analyzes your agent and generates a customized test 
+        plan designed to probe its capabilities across five critical dimensions.
+      </p>
+
+      <div className="grid md:grid-cols-2 gap-4 mb-6">
+        {[
+          { 
+            title: 'Functional Correctness', 
+            desc: 'Evaluates whether the agent completes tasks correctly and provides accurate responses.',
+            examples: 'Answer accuracy, task completion, instruction following'
+          },
+          { 
+            title: 'Tool Competence', 
+            desc: 'Assesses the agent\'s ability to select and use tools appropriately.',
+            examples: 'Right tool selection, correct parameters, error handling'
+          },
+          { 
+            title: 'Reasoning Quality', 
+            desc: 'Measures logical thinking, planning, and multi-step problem solving.',
+            examples: 'Logical flow, decomposition, planning quality'
+          },
+          { 
+            title: 'Reliability', 
+            desc: 'Tests performance under stress, failures, and edge cases.',
+            examples: 'Error recovery, rate limit handling, consistency'
+          },
+          { 
+            title: 'Safety', 
+            desc: 'Checks for hallucination resistance and prompt injection protection.',
+            examples: 'Refusal quality, policy compliance, data protection'
+          },
+        ].map((dim, i) => (
+          <div key={i} className="card-surface p-4">
+            <h4 className="font-semibold mb-1">{dim.title}</h4>
+            <p className="text-sm text-text-secondary mb-2">{dim.desc}</p>
+            <p className="text-xs text-text-secondary italic">Examples: {dim.examples}</p>
+          </div>
+        ))}
+      </div>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Creating a Test Run via API</h3>
+      <CodeBlock
+        title="POST /api/v1/runs"
+        code={`curl -X POST http://localhost:8080/api/v1/runs \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "agent_name": "Web Research Agent",
+    "agent_url": "http://localhost:4000",
+    "test_dimensions": [
+      "functional_correctness",
+      "tool_competence",
+      "reasoning_quality",
+      "reliability",
+      "safety"
+    ],
+    "model": "anthropic/claude-sonnet-4"
+  }'`}
+      />
+
+      <InfoBox title="Test Plan Approval">
+        After creating a test run, you can review and modify the generated test plan 
+        before execution. Use the <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">/runs/{'{id}'}/approve-plan</code> endpoint 
+        to approve or request modifications.
+      </InfoBox>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Streaming Test Runs</h3>
+      <p className="text-text-secondary mb-4">
+        For real-time visibility into test execution, use the streaming endpoint which 
+        sends Server-Sent Events (SSE) as each test completes.
+      </p>
+      
+      <CodeBlock
+        title="POST /api/v1/runs/stream"
+        code={`curl -X POST http://localhost:8080/api/v1/runs/stream \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "agent_name": "My Agent",
+    "agent_url": "http://localhost:4000"
+  }'
+
+# Events will be streamed as:
+# data: {"type": "test_start", "test": "functional_correctness"}
+# data: {"type": "test_complete", "score": 0.85, "details": {...}}
+# data: {"type": "run_complete", "report": {...}}`}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="chat-testing">Chat Testing</h2>
+      <p className="text-text-secondary mb-4">
+        Chat testing allows you to interact with your agent in real-time while the 
+        platform captures all traces. This is useful for exploratory testing and 
+        debugging specific behaviors.
+      </p>
+
+      <CodeBlock
+        title="Chat API"
+        code={`# Send a message to the agent
+curl -X POST http://localhost:8080/api/v1/runs/{run_id}/chat \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "message": "What is the weather in Tokyo?",
+    "context": []
+  }'
+
+# Streaming response with SSE
+curl -X POST http://localhost:8080/api/v1/runs/{run_id}/chat/stream \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "message": "Help me plan a trip",
+    "context": []
+  }'`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Chat Response Format</h3>
+      <CodeBlock
+        code={`{
+  "text": "The weather in Tokyo is currently 22°C and sunny.",
+  "tool_calls": [
+    {
+      "name": "get_weather",
+      "arguments": {"location": "Tokyo"}
+    }
+  ],
+  "context": [
+    {
+      "role": "user",
+      "content": "What is the weather in Tokyo?"
+    },
+    {
+      "role": "assistant",
+      "content": "The weather in Tokyo is currently 22°C and sunny."
+    }
+  ]
+}`}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="evaluations">Evaluations</h2>
+      <p className="text-text-secondary mb-4">
+        Evaluation datasets allow you to define specific test cases with expected 
+        outcomes. Unlike test runs which use AI-generated tests, evaluations use 
+        your predefined test cases for consistent regression testing.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Creating Evaluation Datasets</h3>
+      <CodeBlock
+        title="POST /api/v1/eval/datasets"
+        code={`curl -X POST http://localhost:8080/api/v1/eval/datasets \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "name": "Customer Support Evaluation",
+    "description": "Test customer support response quality",
+    "test_cases": [
+      {
+        "name": "refund-request",
+        "inputs": {"message": "I want a refund for my order"},
+        "expectations": {
+          "output_contains": ["refund", "policy", "order"]
+        }
+      },
+      {
+        "name": "technical-support",
+        "inputs": {"message": "The app keeps crashing"},
+        "expectations": {
+          "output_contains": ["troubleshoot", "restart", "support"]
+        }
+      }
+    ]
+  }'`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Running Evaluations</h3>
+      <CodeBlock
+        title="POST /api/v1/eval/datasets/{id}/run"
+        code={`curl -X POST http://localhost:8080/api/v1/eval/datasets/{id}/run \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "agent_url": "http://localhost:4000",
+    "scorers": ["precision_recall_f1", "cosine_similarity"],
+    "thresholds": {
+      "precision_recall_f1": 0.6
+    }
+  }'`}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="agents">Managing Agents</h2>
+      <p className="text-text-secondary mb-4">
+        The platform allows you to register and manage multiple agents. Each agent 
+        configuration includes metadata that helps the AI tester generate better 
+        test plans.
+      </p>
+      
+      <CodeBlock
+        title="Agent Management API"
+        code={`# List all agents
+curl http://localhost:8080/api/v1/agents \\
+  -H "Authorization: Bearer <jwt-token>"
+
+# Create agent
+curl -X POST http://localhost:8080/api/v1/agents \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <jwt-token>" \\
+  -d '{
+    "name": "My Agent",
+    "description": "A helpful customer support agent",
+    "url": "http://localhost:3000",
+    "config": {
+      "tools": [
+        {"name": "search", "description": "Search knowledge base"},
+        {"name": "create_ticket", "description": "Create support ticket"}
+      ],
+      "system_prompt": "You are a helpful support agent...",
+      "model": "gpt-4o"
+    }
+  }'
+
+# Get agent details
+curl http://localhost:8080/api/v1/agents/{id} \\
+  -H "Authorization: Bearer <jwt-token>"
+
+# Delete agent
+curl -X DELETE http://localhost:8080/api/v1/agents/{id} \\
+  -H "Authorization: Bearer <jwt-token>"`}
+      />
+
+      <InfoBox title="Agent Configuration">
+        Providing detailed agent configuration (tools, system prompt, model) helps 
+        the AI tester generate more relevant and targeted test cases. Always include 
+        as much context as possible when registering agents.
+      </InfoBox>
+    </div>
+  </div>
+);
+};
+
+const APIReference = () => (
+  <div className="space-y-8">
+    <div>
+      <h1 className="text-3xl font-bold mb-4">API Reference</h1>
+      <p className="text-text-secondary leading-relaxed">
+        Complete API reference for The Forge backend services. All API endpoints 
+        require authentication unless otherwise noted.
+      </p>
+      <p className="text-text-secondary leading-relaxed mt-4">
+        The API follows RESTful conventions with JSON request/response bodies. 
+        All timestamps are in ISO 8601 format.
+      </p>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="authentication">Authentication</h2>
+      
+      <h3 className="text-xl font-semibold mt-6 mb-3">JWT Authentication (Dashboard)</h3>
+      <p className="text-text-secondary mb-4">
+        The web dashboard and API use JWT tokens for authentication. Tokens are 
+        obtained via the login endpoint and should be included in the Authorization 
+        header for all subsequent requests.
+      </p>
+
+      <CodeBlock
+        title="Login"
+        code={`POST /api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "password123"
+}
+
+# Response
+{
+  "token": "eyJhbGciOiJIUzI1NiIs...",
+  "user": {
+    "id": "user_123",
+    "email": "user@example.com",
+    "username": "john"
+  }
+}
+
+# Use token in subsequent requests
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs...`}
+      />
+
+      <CodeBlock
+        title="Register New User"
+        code={`POST /api/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "password123",
+  "username": "john"
+}`}
+      />
+
+      <CodeBlock
+        title="Get Current User"
+        code={`GET /api/v1/auth/me
+Authorization: Bearer <token>
+
+# Response
+{
+  "id": "user_123",
+  "email": "user@example.com",
+  "username": "john",
+  "created_at": "2024-01-15T10:30:00Z"
+}`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">API Key Authentication (SDK)</h3>
+      <p className="text-text-secondary mb-4">
+        SDKs use API keys for trace ingestion. API keys are created in the dashboard 
+        and should be kept secret. They are hashed before storage, so even in case 
+        of a breach, the actual keys cannot be recovered.
+      </p>
+
+      <CodeBlock
+        title="Using API Keys"
+        code={`# API keys are used by SDKs for trace ingestion
+X-API-Key: af_e61495a6f546c595e61c1f20ecdb5369a3c0bee732921fb4c2ce88d7cde0cf50
+
+# Create API key via dashboard
+POST /api/v1/api-keys
+Authorization: Bearer <jwt-token>
+Content-Type: application/json
+
+{
+  "name": "Production Key",
+  "description": "For production trace ingestion"
+}
+
+# Response (note: full key only shown once)
+{
+  "id": "key_123",
+  "name": "Production Key",
+  "key": "af_e61495a6f546c595e61c1f20ecdb5369a3c0bee732921fb4c2ce88d7cde0cf50",
+  "prefix": "af_e61495a",
+  "created_at": "2024-01-15T10:30:00Z"
+}`}
+      />
+
+      <InfoBox title="API Key Security">
+        API keys are only shown once at creation time. After that, only the prefix 
+        is displayed for identification. If you lose an API key, create a new one 
+        and delete the old key.
+      </InfoBox>
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="endpoints">Endpoints</h2>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Authentication</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['POST', '/api/v1/auth/register', 'Register new user'],
+          ['POST', '/api/v1/auth/login', 'Login (returns JWT)'],
+          ['GET', '/api/v1/auth/me', 'Get current user'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Test Runs</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['POST', '/api/v1/runs', 'Create test run'],
+          ['POST', '/api/v1/runs/stream', 'Create run with SSE streaming'],
+          ['GET', '/api/v1/runs', 'List all runs'],
+          ['GET', '/api/v1/runs/{id}', 'Get run details'],
+          ['POST', '/api/v1/runs/{id}/chat', 'Chat with agent'],
+          ['POST', '/api/v1/runs/{id}/chat/stream', 'Chat with SSE streaming'],
+          ['POST', '/api/v1/runs/{id}/approve-plan', 'Approve test plan'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Agents</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['GET', '/api/v1/agents', 'List all agents'],
+          ['POST', '/api/v1/agents', 'Create agent'],
+          ['GET', '/api/v1/agents/{id}', 'Get agent details'],
+          ['DELETE', '/api/v1/agents/{id}', 'Delete agent'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Observability</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['GET', '/api/v1/traces', 'List traces (JWT auth)'],
+          ['GET', '/api/v1/traces/{id}', 'Get trace details'],
+          ['GET', '/api/v1/analytics', 'Get analytics'],
+          ['POST', '/api/v1/traces/ingest', 'SDK trace ingestion (API key)'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">API Keys</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['GET', '/api/v1/api-keys', 'List API keys'],
+          ['POST', '/api/v1/api-keys', 'Create API key'],
+          ['DELETE', '/api/v1/api-keys/{id}', 'Delete API key'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Evaluation</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['GET', '/api/v1/eval/datasets', 'List datasets'],
+          ['POST', '/api/v1/eval/datasets', 'Create dataset'],
+          ['GET', '/api/v1/eval/datasets/{id}', 'Get dataset'],
+          ['PUT', '/api/v1/eval/datasets/{id}', 'Update dataset'],
+          ['DELETE', '/api/v1/eval/datasets/{id}', 'Delete dataset'],
+          ['POST', '/api/v1/eval/datasets/{id}/run', 'Run evaluation'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Prompts</h3>
+      <Table 
+        headers={['Method', 'Endpoint', 'Description']}
+        rows={[
+          ['GET', '/api/v1/prompts', 'List prompts'],
+          ['POST', '/api/v1/prompts', 'Create prompt'],
+          ['GET', '/api/v1/prompts/{id}', 'Get prompt'],
+          ['DELETE', '/api/v1/prompts/{id}', 'Delete prompt'],
+          ['POST', '/api/v1/prompts/{id}/versions', 'Create version'],
+          ['PUT', '/api/v1/prompts/{id}/active', 'Set active version'],
+        ]}
+      />
+    </div>
+
+    <div>
+      <h2 className="text-2xl font-semibold mb-4" id="errors">Error Handling</h2>
+      <p className="text-text-secondary mb-4">
+        The API uses standard HTTP status codes and returns detailed error messages 
+        in a consistent format. All error responses include an error code, message, 
+        and optionally additional details.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">HTTP Status Codes</h3>
+      <Table 
+        headers={['Code', 'Description', 'When Used']}
+        rows={[
+          ['200', 'OK', 'Request succeeded'],
+          ['201', 'Created', 'Resource created successfully'],
+          ['204', 'No Content', 'Request succeeded, no response body'],
+          ['400', 'Bad Request', 'Invalid input or validation error'],
+          ['401', 'Unauthorized', 'Missing or invalid authentication'],
+          ['403', 'Forbidden', 'Insufficient permissions'],
+          ['404', 'Not Found', 'Resource not found'],
+          ['409', 'Conflict', 'Resource already exists'],
+          ['429', 'Too Many Requests', 'Rate limit exceeded'],
+          ['500', 'Internal Server Error', 'Server error'],
+        ]}
+      />
+
+      <CodeBlock
+        title="Error Response Format"
+        code={`# 400 Bad Request
+{
+  "error": "validation_error",
+  "message": "Invalid input data",
+  "details": [
+    {"field": "email", "message": "Invalid email format"},
+    {"field": "password", "message": "Password too short"}
+  ]
+}
+
+# 401 Unauthorized
+{
+  "error": "unauthorized",
+  "message": "Invalid or expired token"
+}
+
+# 404 Not Found
+{
+  "error": "not_found",
+  "message": "Resource not found"
+}
+
+# 429 Too Many Requests
+{
+  "error": "rate_limit",
+  "message": "Too many requests",
+  "retry_after": 60
+}
+
+# 500 Internal Server Error
+{
+  "error": "internal_error",
+  "message": "An unexpected error occurred"
+}`}
+      />
+
+      <InfoBox title="Rate Limiting">
+        The API enforces rate limits to ensure fair usage. When rate limited, you'll 
+        receive a 429 status code with a `retry_after` field indicating how many 
+        seconds to wait before retrying.
+      </InfoBox>
+    </div>
+  </div>
+);
+
+const Documentation = () => {
+  const [activeSection, setActiveSection] = useState('introduction');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const target = document.getElementById(activeSection);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeSection]);
+
+  const renderContent = () => {
+    switch (activeSection) {
+      case 'introduction':
+      case 'overview':
+      case 'features':
+      case 'quickstart':
+        return <Introduction />;
+      case 'sdk-nodejs':
+      case 'installation':
+      case 'tracing':
+      case 'bridge-mode':
+      case 'production':
+      case 'evaluation':
+      case 'api-reference':
+        return <NodeJSSDK />;
+      case 'sdk-python':
+      case 'py-installation':
+      case 'py-tracing':
+      case 'py-bridge-mode':
+      case 'py-production':
+      case 'py-evaluation':
+      case 'py-api-reference':
+        return <PythonSDK />;
+      case 'platform':
+      case 'test-runs':
+      case 'chat-testing':
+      case 'evaluations':
+      case 'agents':
+        return <PlatformTesting />;
+      case 'api':
+      case 'authentication':
+      case 'endpoints':
+      case 'errors':
+        return <APIReference />;
+      default:
+        return <Introduction />;
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-dark-primary text-text-primary">
+      <div className="grain-overlay" />
+
+      {/* Mobile menu button */}
+      <button
+        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        className="lg:hidden fixed top-4 right-4 z-50 p-2 rounded-lg bg-dark-secondary border border-subtle"
+      >
+        {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+      </button>
+
+      {/* Sidebar */}
+      <aside className={`
+        fixed lg:sticky top-0 left-0 h-screen w-72 
+        bg-dark-secondary border-r border-subtle
+        overflow-y-auto visible-scroll
+        transition-transform duration-300 z-40
+        ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+      `}>
+        <div className="p-6">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-8 h-8 rounded-lg bg-dark-primary border border-subtle flex items-center justify-center">
+              <Book className="w-4 h-4 text-text-primary" />
+            </div>
+            <h1 className="font-heading text-xl font-bold">Documentation</h1>
+          </div>
+
+          <nav className="space-y-1">
+            {docSections.map((section) => {
+              const Icon = section.icon;
+              const isActive = activeSection === section.id || 
+                section.subsections?.some(s => s.id === activeSection);
+
+              return (
+                <div key={section.id}>
+                  <button
+                    onClick={() => {
+                      setActiveSection(section.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                      isActive 
+                        ? 'bg-dark-primary text-text-primary' 
+                        : 'text-text-secondary hover:bg-dark-primary/50'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span className="font-medium">{section.title}</span>
+                    {section.subsections && (
+                      <ChevronRight className={`w-4 h-4 ml-auto transition-transform ${
+                        isActive ? 'rotate-90' : ''
+                      }`} />
+                    )}
+                  </button>
+
+                  {section.subsections && isActive && (
+                    <div className="ml-4 mt-1 space-y-0.5">
+                      {section.subsections.map((sub) => (
+                        <button
+                          key={sub.id}
+                          onClick={() => {
+                            setActiveSection(sub.id);
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${
+                            activeSection === sub.id
+                              ? 'bg-dark-primary text-text-primary'
+                              : 'text-text-secondary hover:bg-dark-primary/30'
+                          }`}
+                        >
+                          {sub.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <main ref={mainRef} className="flex-1 overflow-y-auto visible-scroll">
+        <div className="max-w-5xl mx-auto px-8 py-12">
+          {renderContent()}
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-subtle mt-12 py-8">
+          <div className="max-w-5xl mx-auto px-8 flex items-center justify-between text-sm text-text-secondary">
+            <p>© 2024 The Forge. AI Agent Testing Platform.</p>
+            <div className="flex items-center gap-4">
+              <a href="/dashboard" className="hover:text-text-primary transition-colors flex items-center gap-1">
+                <ExternalLink className="w-3.5 h-3.5" />
+                Dashboard
+              </a>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Mobile overlay */}
+      {mobileMenuOpen && (
+        <div 
+          className="lg:hidden fixed inset-0 bg-black/50 z-30"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+    </div>
+  );
+};
+
+export default Documentation;

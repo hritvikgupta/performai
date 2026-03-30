@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Web Research Agent</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 700px; margin: 40px auto; padding: 20px; background: #0f1117; color: #e1e4e8; }
+        h1 { font-size: 20px; border-bottom: 1px solid #21262d; padding-bottom: 12px; }
+        .info { background: #161b22; border: 1px solid #21262d; border-radius: 8px; padding: 16px; margin: 16px 0; font-size: 14px; }
+        .info code { background: #0d1117; padding: 2px 6px; border-radius: 4px; color: #58a6ff; }
+        .tool { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 10px 14px; margin: 6px 0; }
+        .tool-name { color: #bc8cff; font-weight: 600; font-family: monospace; }
+        .tool-desc { color: #8b949e; font-size: 13px; }
+        #log { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 12px; min-height: 60px; max-height: 300px; overflow-y: auto; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+        .ok { color: #3fb950; } .err { color: #f85149; }
+    </style>
+</head>
+<body>
+    <h1>Web Research Agent</h1>
+    <div class="info">
+        <p>This agent is running at <code>http://localhost:3000</code></p>
+        <p>To test it, open the <strong>AI Agent Tester</strong> dashboard and enter this URL:</p>
+        <p><code>http://localhost:3000</code></p>
+    </div>
+    <h3>Available Tools</h3>
+    <div class="tool"><span class="tool-name">web_search</span> <span class="tool-desc">— Search the web for a query</span></div>
+    <div class="tool"><span class="tool-name">web_scrape</span> <span class="tool-desc">— Scrape content from a URL</span></div>
+    <div class="tool"><span class="tool-name">summarize</span> <span class="tool-desc">— Summarize text into key points</span></div>
+    <h3>Request Log</h3>
+    <div id="log">Waiting for requests...</div>
+    <script>
+        async function poll() {
+            try {
+                const r = await fetch("/health");
+                const d = await r.json();
+                document.getElementById("log").innerHTML = `<span class="ok">Agent healthy</span>\n${JSON.stringify(d, null, 2)}`;
+            } catch(e) {
+                document.getElementById("log").innerHTML = `<span class="err">Agent offline</span>`;
+            }
+        }
+        poll();
+        setInterval(poll, 5000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,213 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 24 10% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 24 10% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 24 10% 12%;
+    --primary: 24 8% 10%;
+    --primary-foreground: 40 20% 97%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 24 10% 18%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 6% 46%;
+    --accent: 220 12% 94%;
+    --accent-foreground: 24 10% 12%;
+    --destructive: 12 32% 43%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 220 13% 88%;
+    --input: 220 14% 96%;
+    --ring: 24 8% 10%;
+    --radius: 0.9rem;
+    
+    --success: 155 24% 40%;
+    --warning: 33 26% 42%;
+    --info: 211 25% 42%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  html {
+    scroll-behavior: smooth;
+    font-size: 15px;
+  }
+  
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-weight: 500;
+    background: #ffffff;
+    color: #1f1b17;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    letter-spacing: -0.03em;
+  }
+  
+  .font-mono {
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: #1f1b17;
+  }
+
+  .description {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.55;
+    color: #61656d;
+  }
+
+  .meta {
+    font-size: 12px;
+    color: #9096a0;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(135deg, #161412 0%, #61574d 100%);
+  }
+  
+  .bg-dark-primary {
+    background-color: #ffffff;
+  }
+  
+  .bg-dark-secondary {
+    background-color: rgba(255, 255, 255, 0.88);
+  }
+  
+  .border-subtle {
+    border-color: rgba(15, 23, 42, 0.08);
+  }
+  
+  .text-primary-light {
+    color: #1f1b17;
+  }
+  
+  .text-secondary-light {
+    color: #61656d;
+  }
+  
+  .accent-indigo {
+    color: #161412;
+  }
+  
+  .bg-accent-indigo {
+    background-color: #161412;
+  }
+  
+  .shadow-card {
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
+  }
+  
+  .grain-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.025;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  }
+  
+  .card-surface {
+    @apply rounded-2xl border border-subtle;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.96) 100%);
+    backdrop-filter: blur(14px);
+  }
+  
+  .glow-indigo {
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.08);
+  }
+  
+  .animate-float {
+    animation: float 6s ease-in-out infinite;
+  }
+  
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-10px); }
+  }
+  
+  .animate-pulse-glow {
+    animation: pulse-glow 4s ease-in-out infinite;
+  }
+
+  .visible-scroll {
+    scrollbar-gutter: stable;
+    scrollbar-width: auto;
+    scrollbar-color: #bcc4cf #f3f4f6;
+  }
+
+  .visible-scroll::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  .visible-scroll::-webkit-scrollbar-track {
+    background: #f3f4f6;
+    border-left: 1px solid rgba(15, 23, 42, 0.06);
+  }
+
+  .visible-scroll::-webkit-scrollbar-thumb {
+    background: #bcc4cf;
+    border-radius: 999px;
+    border: 3px solid #f3f4f6;
+  }
+
+  .visible-scroll::-webkit-scrollbar-thumb:hover {
+    background: #aab4c1;
+  }
+  
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 16px 36px rgba(15, 23, 42, 0.06); }
+    50% { box-shadow: 0 22px 44px rgba(15, 23, 42, 0.1); }
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f5f5f5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d6dbe3;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #c3cad4;
+}
+
+/* Selection styling */
+::selection {
+  background: rgba(28, 24, 20, 0.12);
+  color: #161412;
+}

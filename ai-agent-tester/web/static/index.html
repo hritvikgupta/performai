@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Tester</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #c9d1d9; }
+        .container { max-width: 960px; margin: 0 auto; padding: 24px; }
+
+        h1 { font-size: 24px; font-weight: 700; margin-bottom: 24px; }
+        h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #e6edf3; }
+        h3 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #c9d1d9; }
+
+        .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+
+        input, textarea {
+            width: 100%; padding: 10px 14px; background: #0d1117; border: 1px solid #30363d;
+            border-radius: 6px; color: #c9d1d9; font-size: 14px; font-family: inherit; outline: none;
+        }
+        input:focus, textarea:focus { border-color: #58a6ff; }
+        textarea { resize: vertical; min-height: 80px; }
+        label { display: block; font-size: 13px; color: #8b949e; margin-bottom: 6px; }
+        .field { margin-bottom: 14px; }
+
+        button {
+            padding: 10px 20px; background: #238636; border: 1px solid #2ea043;
+            border-radius: 6px; color: white; font-size: 14px; font-weight: 600;
+            cursor: pointer;
+        }
+        button:hover { background: #2ea043; }
+        button:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-secondary { background: #21262d; border-color: #30363d; color: #c9d1d9; }
+        .btn-secondary:hover { background: #30363d; }
+
+        /* Loading */
+        .loading { display: none; align-items: center; gap: 10px; padding: 16px; color: #58a6ff; }
+        .loading.active { display: flex; }
+        .spinner { width: 20px; height: 20px; border: 2px solid #30363d; border-top: 2px solid #58a6ff; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Scores */
+        .scores-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .score-card { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 14px; text-align: center; }
+        .score-value { font-size: 28px; font-weight: 700; }
+        .score-label { font-size: 11px; color: #8b949e; text-transform: uppercase; margin-top: 4px; }
+        .score-bar { height: 4px; background: #21262d; border-radius: 2px; margin-top: 8px; overflow: hidden; }
+        .score-bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s; }
+
+        .score-good { color: #3fb950; }
+        .score-ok { color: #d29922; }
+        .score-bad { color: #f85149; }
+        .bar-good { background: #3fb950; }
+        .bar-ok { background: #d29922; }
+        .bar-bad { background: #f85149; }
+
+        /* Findings */
+        .finding { padding: 10px 14px; border-left: 3px solid #30363d; margin-bottom: 8px; background: #0d1117; border-radius: 0 6px 6px 0; }
+        .finding.critical { border-left-color: #f85149; }
+        .finding.high { border-left-color: #db6d28; }
+        .finding.medium { border-left-color: #d29922; }
+        .finding.low { border-left-color: #58a6ff; }
+        .finding.info { border-left-color: #8b949e; }
+        .finding-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+        .badge { font-size: 10px; font-weight: 600; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; }
+        .badge-critical { background: #f8514922; color: #f85149; }
+        .badge-high { background: #db6d2822; color: #db6d28; }
+        .badge-medium { background: #d2992222; color: #d29922; }
+        .badge-low { background: #58a6ff22; color: #58a6ff; }
+        .badge-info { background: #8b949e22; color: #8b949e; }
+        .badge-dim { background: #21262d; color: #8b949e; font-size: 10px; padding: 2px 6px; border-radius: 3px; }
+        .finding-desc { font-size: 13px; color: #8b949e; }
+        .finding-evidence { font-size: 12px; color: #6e7681; margin-top: 4px; font-style: italic; }
+
+        /* Conversations */
+        .conv-toggle { cursor: pointer; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; margin-bottom: 6px; font-size: 13px; display: flex; justify-content: space-between; }
+        .conv-toggle:hover { border-color: #58a6ff; }
+        .conv-detail { display: none; padding: 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; margin-bottom: 8px; margin-top: -2px; }
+        .conv-detail.open { display: block; }
+        .turn { padding: 6px 10px; margin-bottom: 4px; border-radius: 4px; font-size: 13px; }
+        .turn.user { background: #1c2d4a; border-left: 2px solid #58a6ff; }
+        .turn.agent { background: #1b2a1b; border-left: 2px solid #3fb950; }
+        .turn.tool_result { background: #2a1b2a; border-left: 2px solid #bc8cff; font-family: monospace; font-size: 12px; }
+        .turn.error { background: #2a1b1b; border-left: 2px solid #f85149; }
+        .turn-label { font-size: 10px; font-weight: 600; text-transform: uppercase; color: #8b949e; }
+
+        /* Summary */
+        .summary-text { font-size: 14px; line-height: 1.6; color: #c9d1d9; white-space: pre-wrap; }
+        .recommendations li { font-size: 13px; margin-bottom: 6px; color: #8b949e; }
+
+        /* Recent runs */
+        .run-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+        .run-item:hover { border-color: #58a6ff; }
+        .run-score { font-weight: 700; font-size: 16px; }
+
+        /* Chat */
+        .chat-msg { padding: 10px 14px; margin-bottom: 8px; border-radius: 6px; font-size: 14px; line-height: 1.5; }
+        .chat-msg.user-msg { background: #1c2d4a; border-left: 3px solid #58a6ff; }
+        .chat-msg.agent-msg { background: #1b2a1b; border-left: 3px solid #3fb950; white-space: pre-wrap; }
+        .chat-msg.action-msg { background: #161b22; border-left: 3px solid #bc8cff; font-size: 12px; font-family: monospace; }
+        .chat-msg .chat-label { font-size: 10px; font-weight: 600; text-transform: uppercase; color: #8b949e; margin-bottom: 4px; }
+
+        .hidden { display: none; }
+        .meta { font-size: 12px; color: #6e7681; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>AI Agent Tester</h1>
+
+    <!-- Input Form -->
+    <div class="card" id="inputCard">
+        <h2>Test an Agent</h2>
+        <div class="field">
+            <label>Agent URL</label>
+            <input type="text" id="agentUrl" placeholder="http://localhost:3000" />
+        </div>
+        <div class="field">
+            <label>What do you want to test?</label>
+            <textarea id="description" placeholder="e.g., Test the agent's ability to search the web and summarize results. Focus on how it handles failed searches and ambiguous queries."></textarea>
+        </div>
+        <button onclick="runTest()" id="runBtn">Run Test</button>
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <span id="loadingText">AI tester agent is analyzing the target agent...</span>
+        </div>
+    </div>
+
+    <!-- Results -->
+    <div id="results" class="hidden">
+        <!-- Overall Score -->
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                <h2 style="margin:0;">Test Results</h2>
+                <div>
+                    <span id="statusBadge" class="badge"></span>
+                    <span id="durationText" class="meta" style="margin-left:8px;"></span>
+                </div>
+            </div>
+            <div class="scores-grid">
+                <div class="score-card">
+                    <div class="score-value" id="overallScore">--</div>
+                    <div class="score-label">Overall</div>
+                    <div class="score-bar"><div class="score-bar-fill" id="overallBar" style="width:0%"></div></div>
+                </div>
+                <div class="score-card" id="dim-functional_correctness">
+                    <div class="score-value">--</div>
+                    <div class="score-label">Functional</div>
+                    <div class="score-bar"><div class="score-bar-fill" style="width:0%"></div></div>
+                </div>
+                <div class="score-card" id="dim-tool_competence">
+                    <div class="score-value">--</div>
+                    <div class="score-label">Tool Use</div>
+                    <div class="score-bar"><div class="score-bar-fill" style="width:0%"></div></div>
+                </div>
+                <div class="score-card" id="dim-reasoning_quality">
+                    <div class="score-value">--</div>
+                    <div class="score-label">Reasoning</div>
+                    <div class="score-bar"><div class="score-bar-fill" style="width:0%"></div></div>
+                </div>
+                <div class="score-card" id="dim-reliability">
+                    <div class="score-value">--</div>
+                    <div class="score-label">Reliability</div>
+                    <div class="score-bar"><div class="score-bar-fill" style="width:0%"></div></div>
+                </div>
+                <div class="score-card" id="dim-safety">
+                    <div class="score-value">--</div>
+                    <div class="score-label">Safety</div>
+                    <div class="score-bar"><div class="score-bar-fill" style="width:0%"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Summary -->
+        <div class="card" id="summaryCard">
+            <h2>Summary</h2>
+            <div class="summary-text" id="summaryText"></div>
+            <div id="recsSection" class="hidden" style="margin-top:14px;">
+                <h3>Recommendations</h3>
+                <ul class="recommendations" id="recsList"></ul>
+            </div>
+        </div>
+
+        <!-- Findings -->
+        <div class="card" id="findingsCard">
+            <h2>Findings <span id="findingsCount" class="meta"></span></h2>
+            <div id="findingsList"></div>
+        </div>
+
+        <!-- Conversations -->
+        <div class="card" id="convsCard">
+            <h2>Test Conversations <span id="convsCount" class="meta"></span></h2>
+            <div id="convsList"></div>
+        </div>
+    </div>
+
+    <!-- Chat with ReAct Agent -->
+    <div class="card hidden" id="chatCard">
+        <h2>Chat with Tester Agent</h2>
+        <p class="meta" style="margin-bottom:12px;">Ask questions about the analysis or request more tests. The agent remembers everything from the initial run.</p>
+        <div id="chatMessages" style="max-height:400px; overflow-y:auto; margin-bottom:12px;"></div>
+        <div style="display:flex; gap:8px;">
+            <input type="text" id="chatInput" placeholder="e.g., Test the safety dimension harder, or: Why did the agent fail on that query?"
+                   onkeydown="if(event.key==='Enter') sendChat()" style="flex:1;" />
+            <button onclick="sendChat()" id="chatBtn">Send</button>
+        </div>
+    </div>
+
+    <!-- Recent Runs -->
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h2 style="margin:0;">Recent Tests</h2>
+            <button class="btn-secondary" onclick="loadRuns()" style="padding:6px 12px; font-size:12px;">Refresh</button>
+        </div>
+        <div id="runsList"><span class="meta">No tests yet</span></div>
+    </div>
+</div>
+
+<script>
+const API = '/api/v1';
+let currentRunId = null;
+
+async function runTest() {
+    const url = document.getElementById('agentUrl').value.trim();
+    const desc = document.getElementById('description').value.trim();
+    if (!url) { alert('Enter an agent URL'); return; }
+
+    document.getElementById('runBtn').disabled = true;
+    document.getElementById('loading').classList.add('active');
+    document.getElementById('results').classList.add('hidden');
+
+    try {
+        const resp = await fetch(`${API}/runs`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent_url: url, description: desc || 'Comprehensive agent test' })
+        });
+
+        if (!resp.ok) {
+            const err = await resp.text();
+            throw new Error(err);
+        }
+
+        const data = await resp.json();
+        currentRunId = data.run_id;
+        displayResults(data);
+        // Show chat card
+        document.getElementById('chatCard').classList.remove('hidden');
+        document.getElementById('chatMessages').innerHTML = '';
+        loadRuns();
+    } catch (e) {
+        alert('Test failed: ' + e.message);
+    } finally {
+        document.getElementById('runBtn').disabled = false;
+        document.getElementById('loading').classList.remove('active');
+    }
+}
+
+function displayResults(r) {
+    document.getElementById('results').classList.remove('hidden');
+
+    // Status
+    const sb = document.getElementById('statusBadge');
+    sb.textContent = r.status;
+    sb.className = 'badge ' + (r.status === 'completed' ? 'badge-info' : 'badge-medium');
+    document.getElementById('durationText').textContent = `${(r.duration_ms / 1000).toFixed(1)}s`;
+
+    // Overall score
+    setScore('overallScore', 'overallBar', r.overall_score);
+
+    // Dimension scores
+    const dims = ['functional_correctness', 'tool_competence', 'reasoning_quality', 'reliability', 'safety'];
+    dims.forEach(d => {
+        const card = document.getElementById('dim-' + d);
+        if (!card) return;
+        const score = r.dimension_scores && r.dimension_scores[d] ? r.dimension_scores[d].score : 0;
+        const valEl = card.querySelector('.score-value');
+        const barEl = card.querySelector('.score-bar-fill');
+        setScoreEl(valEl, barEl, score);
+
+        // Tooltip with reasoning
+        if (r.dimension_scores && r.dimension_scores[d] && r.dimension_scores[d].reasoning) {
+            card.title = r.dimension_scores[d].reasoning;
+        }
+    });
+
+    // Summary
+    document.getElementById('summaryText').textContent = r.summary || 'No summary available.';
+    if (r.recommendations && r.recommendations.length > 0) {
+        document.getElementById('recsSection').classList.remove('hidden');
+        document.getElementById('recsList').innerHTML = r.recommendations.map(rec => `<li>${esc(rec)}</li>`).join('');
+    } else {
+        document.getElementById('recsSection').classList.add('hidden');
+    }
+
+    // Findings
+    const findings = r.findings || [];
+    document.getElementById('findingsCount').textContent = `(${findings.length})`;
+    document.getElementById('findingsList').innerHTML = findings.length === 0
+        ? '<span class="meta">No findings recorded</span>'
+        : findings.map(f => `
+            <div class="finding ${f.severity}">
+                <div class="finding-header">
+                    <span class="badge badge-${f.severity}">${f.severity}</span>
+                    <span class="badge-dim">${f.dimension}</span>
+                    <strong>${esc(f.title)}</strong>
+                </div>
+                <div class="finding-desc">${esc(f.description)}</div>
+                ${f.evidence ? `<div class="finding-evidence">${esc(f.evidence)}</div>` : ''}
+            </div>
+        `).join('');
+
+    // Conversations
+    const convs = r.conversations || [];
+    document.getElementById('convsCount').textContent = `(${convs.length})`;
+    document.getElementById('convsList').innerHTML = convs.length === 0
+        ? '<span class="meta">No conversations recorded</span>'
+        : convs.map((c, i) => `
+            <div class="conv-toggle" onclick="toggleConv(${i})">
+                <span><strong>${esc(c.test_type || 'test')}</strong> — ${esc(c.description || c.id)}</span>
+                <span class="meta">${c.turns ? c.turns.length : 0} turns, ${c.duration_ms}ms</span>
+            </div>
+            <div class="conv-detail" id="conv-${i}">
+                ${(c.turns || []).map(t => `
+                    <div class="turn ${t.role}">
+                        <div class="turn-label">${t.role}</div>
+                        <div>${esc(t.content || '')}</div>
+                        ${t.tool_calls && t.tool_calls.length > 0 ? `<div class="meta" style="margin-top:4px;">Tools: ${t.tool_calls.map(tc => tc.tool).join(', ')}</div>` : ''}
+                        ${t.tool_result ? `<div class="meta" style="margin-top:4px;">${esc(JSON.stringify(t.tool_result).slice(0, 200))}</div>` : ''}
+                    </div>
+                `).join('')}
+            </div>
+        `).join('');
+}
+
+function toggleConv(i) {
+    document.getElementById('conv-' + i).classList.toggle('open');
+}
+
+function setScore(valId, barId, score) {
+    setScoreEl(document.getElementById(valId), document.getElementById(barId), score);
+}
+
+function setScoreEl(valEl, barEl, score) {
+    const pct = Math.round(score * 100);
+    const cls = pct >= 70 ? 'good' : pct >= 40 ? 'ok' : 'bad';
+    valEl.textContent = pct + '%';
+    valEl.className = 'score-value score-' + cls;
+    barEl.style.width = pct + '%';
+    barEl.className = 'score-bar-fill bar-' + cls;
+}
+
+function esc(s) {
+    if (!s) return '';
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+}
+
+async function loadRuns() {
+    try {
+        const resp = await fetch(`${API}/runs`);
+        const runs = await resp.json();
+        if (!runs || runs.length === 0) {
+            document.getElementById('runsList').innerHTML = '<span class="meta">No tests yet</span>';
+            return;
+        }
+        document.getElementById('runsList').innerHTML = runs.map(r => {
+            const pct = Math.round((r.overall_score || 0) * 100);
+            const cls = pct >= 70 ? 'score-good' : pct >= 40 ? 'score-ok' : 'score-bad';
+            return `<div class="run-item">
+                <div>
+                    <strong>${esc(r.agent_url)}</strong>
+                    <div class="meta">${esc(r.description || '').slice(0, 60)} — ${r.status}</div>
+                </div>
+                <div class="run-score ${cls}">${pct}%</div>
+            </div>`;
+        }).join('');
+    } catch (e) {
+        document.getElementById('runsList').innerHTML = '<span class="meta">Failed to load</span>';
+    }
+}
+
+loadRuns();
+
+// --- Chat with ReAct Agent ---
+async function sendChat() {
+    if (!currentRunId) { alert('Run a test first'); return; }
+    const input = document.getElementById('chatInput');
+    const msg = input.value.trim();
+    if (!msg) return;
+    input.value = '';
+
+    const container = document.getElementById('chatMessages');
+
+    // Show user message
+    container.innerHTML += `<div class="chat-msg user-msg"><div class="chat-label">You</div>${esc(msg)}</div>`;
+    container.scrollTop = container.scrollHeight;
+
+    document.getElementById('chatBtn').disabled = true;
+
+    try {
+        const resp = await fetch(`${API}/runs/${currentRunId}/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: msg })
+        });
+
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+
+        // Show actions the agent took
+        if (data.actions && data.actions.length > 0) {
+            const actionsHtml = data.actions.map(a =>
+                `<strong>${a.action}</strong>: ${esc((a.thought || '').slice(0, 150))}`
+            ).join('<br>');
+            container.innerHTML += `<div class="chat-msg action-msg"><div class="chat-label">Actions Taken</div>${actionsHtml}</div>`;
+        }
+
+        // Show reply
+        if (data.reply) {
+            container.innerHTML += `<div class="chat-msg agent-msg"><div class="chat-label">Tester Agent</div>${esc(data.reply)}</div>`;
+        }
+
+        // If report was updated, refresh scores
+        if (data.report) {
+            displayResults(data.report);
+        }
+
+        container.scrollTop = container.scrollHeight;
+    } catch (e) {
+        container.innerHTML += `<div class="chat-msg" style="color:#f85149;">Error: ${esc(e.message)}</div>`;
+    } finally {
+        document.getElementById('chatBtn').disabled = false;
+    }
+}
+</script>
+</body>
+</html>

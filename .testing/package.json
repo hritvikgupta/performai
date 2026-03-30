@@ -1,0 +1,12 @@
+{
+  "name": "web-research-agent",
+  "version": "1.0.0",
+  "description": "Sample web research agent for testing with The Forge",
+  "main": "agent.js",
+  "scripts": {
+    "start": "node agent.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}

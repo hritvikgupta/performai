@@ -1,0 +1,69 @@
+/* App-specific styles */
+
+/* Ensure smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Section base styles */
+section {
+  position: relative;
+}
+
+/* Card hover effects */
+.card-surface {
+  transition: border-color 0.24s ease, transform 0.24s ease, box-shadow 0.24s ease, background-color 0.24s ease;
+}
+
+.card-surface:hover {
+  transform: translateY(-1px);
+  border-color: rgba(64, 52, 40, 0.18);
+}
+
+/* Button hover glow */
+button[class~="bg-indigo-brand"] {
+  color: #fcfaf7;
+}
+
+button[class~="bg-indigo-brand"]:hover {
+  box-shadow: 0 16px 40px rgba(28, 24, 20, 0.14);
+}
+
+/* Link underline animation */
+.group:hover .group-hover\:translate-x-1 {
+  transform: translateX(4px);
+}
+
+/* Image loading placeholder */
+img {
+  background: linear-gradient(135deg, #f3eee8 0%, #ece4da 100%);
+}
+
+/* Focus states */
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #1b1815;
+  outline-offset: 2px;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Mobile optimizations */
+@media (max-width: 768px) {
+  .grain-overlay {
+    display: none;
+  }
+}

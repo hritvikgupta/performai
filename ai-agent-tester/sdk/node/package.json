@@ -1,0 +1,8 @@
+{
+  "name": "@theforge/sdk",
+  "version": "1.0.0",
+  "description": "The Forge SDK — test and monitor your AI agents in development and production",
+  "main": "index.js",
+  "keywords": ["ai", "agent", "testing", "observability", "monitoring", "theforge"],
+  "license": "MIT"
+}
