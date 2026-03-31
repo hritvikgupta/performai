@@ -772,12 +772,12 @@ const Observability = () => {
                   </div>
                   <div>
                     <p className="text-[11px] font-mono font-semibold text-text-secondary uppercase tracking-wider mb-1.5">Step 2 — Install the SDK</p>
-                    <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary">npm install @theforge/sdk</pre>
+                    <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary">npm install @forgeagent/sdk</pre>
                   </div>
                   <div>
                     <p className="text-[11px] font-mono font-semibold text-text-secondary uppercase tracking-wider mb-1.5">Step 3 — Add to your agent</p>
                     <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary overflow-x-auto">
-{`const { observe } = require('@theforge/sdk');
+{`const { observe } = require('@forgeagent/sdk');
 
 // Add before app.listen()
 observe({
@@ -939,12 +939,12 @@ observe({
               <div className="space-y-3">
                 <div>
                   <p className="text-[11px] font-mono text-text-secondary uppercase mb-1.5">1. Install the SDK in your agent project</p>
-                  <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary">npm install @theforge/sdk</pre>
+                  <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary">npm install @forgeagent/sdk</pre>
                 </div>
                 <div>
                   <p className="text-[11px] font-mono text-text-secondary uppercase mb-1.5">2. Add 2 lines to your existing agent</p>
                   <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary overflow-x-auto">
-{`const { observe } = require('@theforge/sdk');
+{`const { observe } = require('@forgeagent/sdk');
 
 // Add this before app.listen() — that's it
 observe({
@@ -1112,7 +1112,7 @@ span.end();`}
                     return (
                       <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 font-mono text-text-primary overflow-x-auto">
 {`// Node.js
-const { getPrompt } = require("@theforge/sdk");
+const { getPrompt } = require("@forgeagent/sdk");
 const prompt = await getPrompt("${selectedPrompt.slug}"${varsObj});
 
 # Python

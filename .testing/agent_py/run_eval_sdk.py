@@ -4,7 +4,6 @@ import json
 import os
 import sys
 
-# Add local SDK to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "ai-agent-tester", "sdk", "python"))
 
 from theforge import EvalDataset, call_agent_http, run_eval_dataset
@@ -66,4 +65,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

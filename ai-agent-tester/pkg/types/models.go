@@ -36,6 +36,7 @@ type AgentRequest struct {
 type AgentResponse struct {
 	Text      string     `json:"text"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	TraceID   string     `json:"trace_id,omitempty"`
 }
 
 // ToolCall records what the agent tried to call
@@ -137,21 +138,21 @@ type LLMFunctionDef struct {
 
 // TestReport is the final output of the tester agent
 type TestReport struct {
-	RunID           string                    `json:"run_id"`
-	AgentURL        string                    `json:"agent_url"`
-	AgentName       string                    `json:"agent_name"`
-	Description     string                    `json:"description"`
-	Status          string                    `json:"status"` // running, completed, incomplete, error
-	StartedAt       time.Time                 `json:"started_at"`
-	CompletedAt     *time.Time                `json:"completed_at,omitempty"`
-	DurationMs      int64                     `json:"duration_ms"`
-	Capabilities    *AgentCapabilities        `json:"capabilities,omitempty"`
-	DimensionScores map[string]DimensionScore `json:"dimension_scores"`
-	OverallScore    float64                   `json:"overall_score"`
-	Findings        []Finding                 `json:"findings"`
-	Conversations   []ConversationLog         `json:"conversations"`
-	Summary         string                    `json:"summary"`
-	Recommendations []string                  `json:"recommendations"`
+	RunID            string                    `json:"run_id"`
+	AgentURL         string                    `json:"agent_url"`
+	AgentName        string                    `json:"agent_name"`
+	Description      string                    `json:"description"`
+	Status           string                    `json:"status"` // running, completed, incomplete, error
+	StartedAt        time.Time                 `json:"started_at"`
+	CompletedAt      *time.Time                `json:"completed_at,omitempty"`
+	DurationMs       int64                     `json:"duration_ms"`
+	Capabilities     *AgentCapabilities        `json:"capabilities,omitempty"`
+	DimensionScores  map[string]DimensionScore `json:"dimension_scores"`
+	OverallScore     float64                   `json:"overall_score"`
+	Findings         []Finding                 `json:"findings"`
+	Conversations    []ConversationLog         `json:"conversations"`
+	Summary          string                    `json:"summary"`
+	Recommendations  []string                  `json:"recommendations"`
 	ChatMessages     []ChatMessage             `json:"chat_messages,omitempty"`
 	AdvancedSettings *AdvancedSettings         `json:"advanced_settings,omitempty"`
 }
@@ -270,12 +271,12 @@ type ExpectedBehavior struct {
 // WorkflowNode is a single node in an expected workflow graph
 type WorkflowNode struct {
 	ID        string   `json:"id"`
-	Type      string   `json:"type"`                  // "input", "tool", "decision", "output"
+	Type      string   `json:"type"` // "input", "tool", "decision", "output"
 	Label     string   `json:"label"`
-	Condition string   `json:"condition,omitempty"`    // decision nodes: the condition being evaluated
-	Next      []string `json:"next,omitempty"`         // IDs of next nodes (for input/tool nodes)
-	YesBranch string   `json:"yes_branch,omitempty"`   // decision: next node ID if condition is true
-	NoBranch  string   `json:"no_branch,omitempty"`    // decision: next node ID if condition is false
+	Condition string   `json:"condition,omitempty"`  // decision nodes: the condition being evaluated
+	Next      []string `json:"next,omitempty"`       // IDs of next nodes (for input/tool nodes)
+	YesBranch string   `json:"yes_branch,omitempty"` // decision: next node ID if condition is true
+	NoBranch  string   `json:"no_branch,omitempty"`  // decision: next node ID if condition is false
 }
 
 type PerformanceThresholds struct {
@@ -450,18 +451,18 @@ type EvalTestCase struct {
 }
 
 type EvalRun struct {
-	ID          string                       `json:"id"`
-	UserID      string                       `json:"user_id,omitempty"`
-	DatasetID   string                       `json:"dataset_id"`
-	DatasetName string                       `json:"dataset_name,omitempty"`
-	AgentURL    string                       `json:"agent_url"`
-	AgentName   string                       `json:"agent_name"`
-	Status      string                       `json:"status"` // running, completed, failed
-	Results     []EvalResult                 `json:"results"`
-	Scorers     []string                     `json:"scorers"`
-	Summary     map[string]EvalScoreSummary  `json:"summary"`
-	CreatedAt   time.Time                    `json:"created_at"`
-	CompletedAt *time.Time                   `json:"completed_at,omitempty"`
+	ID          string                      `json:"id"`
+	UserID      string                      `json:"user_id,omitempty"`
+	DatasetID   string                      `json:"dataset_id"`
+	DatasetName string                      `json:"dataset_name,omitempty"`
+	AgentURL    string                      `json:"agent_url"`
+	AgentName   string                      `json:"agent_name"`
+	Status      string                      `json:"status"` // running, completed, failed
+	Results     []EvalResult                `json:"results"`
+	Scorers     []string                    `json:"scorers"`
+	Summary     map[string]EvalScoreSummary `json:"summary"`
+	CreatedAt   time.Time                   `json:"created_at"`
+	CompletedAt *time.Time                  `json:"completed_at,omitempty"`
 }
 
 type EvalResult struct {

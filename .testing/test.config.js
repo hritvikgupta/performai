@@ -7,7 +7,7 @@
  *   3. Point The Forge at http://localhost:4000
  */
 
-const { configure } = require("../ai-agent-tester/sdk/node");
+const { configure } = require("@forgeagent/sdk");
 
 configure({
   name: "Web Research Agent",

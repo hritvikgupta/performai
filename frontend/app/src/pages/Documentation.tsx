@@ -83,6 +83,7 @@ const docSections: DocSection[] = [
     icon: Server,
     subsections: [
       { id: 'authentication', title: 'Authentication' },
+      { id: 'trace-system', title: 'Trace ID System' },
       { id: 'endpoints', title: 'Endpoints' },
       { id: 'errors', title: 'Error Handling' },
     ],
@@ -264,7 +265,7 @@ const Introduction = () => (
       <CodeBlock
         title="Install the SDK"
         code={`# Node.js
-npm install @theforge/sdk
+npm install @forgeagent/sdk
 
 # Python
 pip install theforge`}
@@ -272,7 +273,7 @@ pip install theforge`}
 
       <CodeBlock
         title="Basic Tracing (Node.js)"
-        code={`import { trace, SpanType } from '@theforge/sdk';
+        code={`import { trace, SpanType } from '@forgeagent/sdk';
 
 // Automatically trace function calls
 const searchTool = trace(
@@ -326,13 +327,13 @@ const NodeJSSDK = () => (
       </p>
       
       <CodeBlock
-        code={`npm install @theforge/sdk
+        code={`npm install @forgeagent/sdk
 
 # Or with yarn
-yarn add @theforge/sdk
+yarn add @forgeagent/sdk
 
 # Or with pnpm
-pnpm add @theforge/sdk`}
+pnpm add @forgeagent/sdk`}
       />
 
       <InfoBox title="TypeScript Support">
@@ -344,23 +345,35 @@ pnpm add @theforge/sdk`}
     <div>
       <h2 className="text-2xl font-semibold mb-4" id="tracing">Tracing</h2>
       <p className="text-text-secondary mb-4">
-        The SDK provides multiple ways to instrument your code with traces. The automatic 
-        LLM capture works without any configuration, while manual tracing gives you full 
+        The SDK provides multiple ways to instrument your code with traces. The automatic
+        LLM capture works without any configuration, while manual tracing gives you full
         control over span creation and attributes.
       </p>
 
+      <InfoBox title="Trace ID System">
+        Each trace is assigned a unique ID in the format <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">tr-&lt;timestamp&gt;-&lt;random&gt;</code> (e.g., <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">tr-m5xk2p-abc123</code>). 
+        This ID is propagated through:
+        <ul className="list-disc list-inside mt-2 space-y-1 text-xs">
+          <li>All child spans within the trace</li>
+          <li>Response headers (<code className="px-1.5 py-0.5 bg-dark-primary rounded">x-theforge-trace-id</code>)</li>
+          <li>Tool call metadata</li>
+          <li>Platform API requests</li>
+        </ul>
+        Spans are linked via <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">parent_id</code> fields, creating a complete trace tree.
+      </InfoBox>
+
       <h3 className="text-xl font-semibold mt-6 mb-3">Automatic LLM Capture</h3>
       <p className="text-text-secondary mb-4">
-        The SDK automatically patches popular LLM libraries (OpenAI, Anthropic, etc.) to 
-        capture all API calls. No code changes required - just import the SDK at the 
-        entry point of your application.
+        The SDK automatically patches fetch to intercept LLM API calls. When an LLM call is detected within an active trace context,
+        it creates a child span with the same <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">trace_id</code> and proper <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">parent_id</code> linkage.
+        No code changes required - just import the SDK at the entry point of your application.
       </p>
 
       <h3 className="text-xl font-semibold mt-6 mb-3">Manual Tracing</h3>
 
       <CodeBlock
         title="Using the trace Decorator"
-        code={`const { trace, SpanType, startSpan, withSpan } = require('@theforge/sdk');
+        code={`const { trace, SpanType, startSpan, withSpan } = require('@forgeagent/sdk');
 
 // Decorator approach for functions
 const myTool = trace(
@@ -441,18 +454,29 @@ const result = await withSpan(
     <div>
       <h2 className="text-2xl font-semibold mb-4" id="bridge-mode">Bridge Mode</h2>
       <p className="text-text-secondary mb-4">
-        Bridge mode is the fastest way to start testing your agent. It creates a proxy 
-        server that wraps your existing HTTP endpoint, capturing all traces without 
+        Bridge mode is the fastest way to start testing your agent. It creates a proxy
+        server that wraps your existing HTTP endpoint, capturing all traces without
         requiring any code changes to your agent.
       </p>
       <p className="text-text-secondary mb-4">
-        This is ideal for teams who want to evaluate their agent before integrating 
+        This is ideal for teams who want to evaluate their agent before integrating
         the SDK directly into their codebase.
       </p>
 
+      <InfoBox title="Trace ID Flow in Bridge Mode">
+        When your agent is wrapped by bridge mode:
+        <ol className="list-decimal list-inside mt-2 space-y-1 text-xs">
+          <li>Go tester sends request to bridge server</li>
+          <li>Bridge generates <code className="px-1.5 py-0.5 bg-dark-primary rounded">trace_id</code> and proxies to your agent</li>
+          <li>If your agent uses the SDK's <code className="px-1.5 py-0.5 bg-dark-primary rounded">observe()</code>, it captures the trace</li>
+          <li>Bridge reads <code className="px-1.5 py-0.5 bg-dark-primary rounded">x-theforge-trace-id</code> from response headers</li>
+          <li>Trace ID is returned to Go tester for correlation</li>
+        </ol>
+      </InfoBox>
+
       <CodeBlock
         title="Bridge Mode Configuration"
-        code={`const { configure } = require('@theforge/sdk');
+        code={`const { configure } = require('@forgeagent/sdk');
 
 configure({
   // Agent identification
@@ -515,18 +539,29 @@ console.log("Bridge mode started on http://localhost:4000");`}
     <div>
       <h2 className="text-2xl font-semibold mb-4" id="production">Production Observability</h2>
       <p className="text-text-secondary mb-4">
-        The <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">observe()</code> 
-        middleware captures traces from production traffic and ships them to The Forge platform. 
+        The <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">observe()</code>
+        middleware captures traces from production traffic and ships them to The Forge platform.
         It's designed to be lightweight and non-blocking, with batching and retry logic built in.
       </p>
       <p className="text-text-secondary mb-4">
         The middleware integrates with popular frameworks including Express, Fastify, and Koa.
       </p>
 
+      <InfoBox title="Trace ID in Production">
+        When <code className="px-2 py-1 bg-dark-primary rounded text-xs font-mono">observe()</code> intercepts a request, it:
+        <ol className="list-decimal list-inside mt-2 space-y-1 text-xs">
+          <li>Generates a new <code className="px-1.5 py-0.5 bg-dark-primary rounded">trace_id</code></li>
+          <li>Creates an async context for that trace</li>
+          <li>Captures all LLM calls as child spans with the same <code className="px-1.5 py-0.5 bg-dark-primary rounded">trace_id</code></li>
+          <li>Adds <code className="px-1.5 py-0.5 bg-dark-primary rounded">x-theforge-trace-id</code> header to the response</li>
+          <li>Batches and ships traces to <code className="px-1.5 py-0.5 bg-dark-primary rounded">/api/v1/traces/ingest</code></li>
+        </ol>
+      </InfoBox>
+
       <CodeBlock
         title="Express Middleware"
         code={`const express = require('express');
-const { observe } = require('@theforge/sdk');
+const { observe } = require('@forgeagent/sdk');
 
 const app = express();
 
@@ -553,7 +588,7 @@ app.listen(3000, () => {
       <CodeBlock
         title="Fastify Middleware"
         code={`const fastify = require('fastify')();
-const { observe } = require('@theforge/sdk');
+const { observe } = require('@forgeagent/sdk');
 
 observe({
   name: "Production Agent",
@@ -625,7 +660,7 @@ fastify.listen({ port: 3000 });`}
   scoreExactMatch,
   scorePrecisionRecallF1,
   scoreCosineSimilarity
-} = require('@theforge/sdk');
+} = require('@forgeagent/sdk');
 
 const report = await runEvalDataset(
   {
@@ -668,7 +703,7 @@ console.log("Passed:", report.passed, "/", report.total);`}
 
       <CodeBlock
         title="Using Custom Scorers"
-        code={`const { runEvalDataset } = require('@theforge/sdk');
+        code={`const { runEvalDataset } = require('@forgeagent/sdk');
 
 // Define a custom scorer
 const customScorer = async (output, expected) => {
@@ -727,7 +762,7 @@ scoreCosineSimilarity(output, expected)`}
 
       <h3 className="text-xl font-semibold mt-6 mb-3">SpanType Enum</h3>
       <CodeBlock
-        code={`import { SpanType } from '@theforge/sdk';
+        code={`import { SpanType } from '@forgeagent/sdk';
 
 SpanType.LLM        // LLM API calls
 SpanType.TOOL       // Tool/function calls
@@ -1000,9 +1035,15 @@ pipenv install theforge`}
     <div>
       <h2 className="text-2xl font-semibold mb-4" id="py-tracing">Tracing</h2>
       <p className="text-text-secondary mb-4">
-        The Python SDK provides both decorator-based and context manager approaches 
+        The Python SDK provides both decorator-based and context manager approaches
         to tracing. Choose the style that best fits your codebase.
       </p>
+
+      <InfoBox title="Trace IDs in Python">
+        The Python SDK uses the same trace ID format as Node.js:
+        <code className="block px-2 py-1.5 bg-dark-primary rounded text-xs font-mono mt-2">tr-&lt;timestamp&gt;-&lt;random&gt;</code>
+        <p className="text-xs mt-2">Trace context is propagated using Python's <code className="px-1.5 py-0.5 bg-dark-primary rounded">contextvars</code> module, ensuring proper parent-child relationships even in async code.</p>
+      </InfoBox>
 
       <h3 className="text-xl font-semibold mt-6 mb-3">Decorator Approach</h3>
 
@@ -1602,7 +1643,96 @@ Content-Type: application/json
     </div>
 
     <div>
-      <h2 className="text-2xl font-semibold mb-4" id="endpoints">Endpoints</h2>
+      <h2 className="text-2xl font-semibold mb-4" id="trace-system">Trace ID System</h2>
+      <p className="text-text-secondary mb-4">
+        The Forge uses a distributed tracing system with unique trace IDs to correlate all spans,
+        tool calls, and requests across the platform.
+      </p>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Trace ID Format</h3>
+      <CodeBlock
+        title="Trace ID Structure"
+        code={`Format: tr-<timestamp>-<random>
+Example: tr-m5xk2p-abc123xyz
+
+Components:
+- Prefix: "tr-" (identifies trace ID)
+- Timestamp: Base36 encoded timestamp
+- Random: 6-8 random characters for uniqueness`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Span Structure</h3>
+      <p className="text-text-secondary mb-4">
+        Each span contains the following trace linkage fields:
+      </p>
+      <Table
+        headers={['Field', 'Type', 'Description']}
+        rows={[
+          ['trace_id', 'string', 'Unique ID for the entire trace'],
+          ['span_id', 'string', 'Unique ID for this specific span (sp-...)'],
+          ['parent_id', 'string', 'ID of parent span (empty for root)'],
+          ['type', 'string', 'Span type: llm, tool, chain, etc.'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Response Headers</h3>
+      <p className="text-text-secondary mb-4">
+        The SDK adds trace information to HTTP responses:
+      </p>
+      <CodeBlock
+        title="Trace Response Headers"
+        code={`x-theforge-trace-id: tr-m5xk2p-abc123xyz
+x-theforge-tool-calls: [{"tool":"search","parameters":{"q":"weather"}}]
+
+// These headers allow the Go tester to correlate
+// traces across HTTP boundaries`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Trace Ingestion</h3>
+      <CodeBlock
+        title="POST /api/v1/traces/ingest"
+        code={`curl -X POST http://localhost:8080/api/v1/traces/ingest \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-Key: af_xxx" \\
+  -d '{
+    "traces": [
+      {
+        "trace_id": "tr-m5xk2p-abc123xyz",
+        "agent_name": "My Agent",
+        "input": "{...}",
+        "output": "{...}",
+        "latency_ms": 1234,
+        "tokens_in": 100,
+        "tokens_out": 50,
+        "status": "success",
+        "spans": [
+          {
+            "span_id": "sp-abc-123",
+            "trace_id": "tr-m5xk2p-abc123xyz",
+            "parent_id": "",
+            "type": "llm",
+            "name": "gpt-4o",
+            "input": "...",
+            "output": "...",
+            "latency_ms": 800
+          }
+        ]
+      }
+    ]
+  }'`}
+      />
+
+      <InfoBox title="Trace Correlation">
+        The Go-based ReAct tester uses trace IDs to:
+        <ul className="list-disc list-inside mt-2 space-y-1 text-xs">
+          <li>Correlate tool calls with their execution traces</li>
+          <li>Track agent behavior across multiple requests</li>
+          <li>Generate detailed test reports with trace links</li>
+          <li>Debug failures by examining complete trace trees</li>
+        </ul>
+      </InfoBox>
+
+      <h2 className="text-2xl font-semibold mt-12 mb-4" id="endpoints">Endpoints</h2>
 
       <h3 className="text-xl font-semibold mt-6 mb-3">Authentication</h3>
       <Table 
@@ -1805,6 +1935,7 @@ const Documentation = () => {
         return <PlatformTesting />;
       case 'api':
       case 'authentication':
+      case 'trace-system':
       case 'endpoints':
       case 'errors':
         return <APIReference />;

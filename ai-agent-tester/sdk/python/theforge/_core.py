@@ -12,6 +12,7 @@ import logging
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ logger = logging.getLogger("theforge")
 # ---------------------------------------------------------------------------
 # SpanType
 # ---------------------------------------------------------------------------
+
 
 class SpanType(str, Enum):
     LLM = "llm"
@@ -44,7 +46,14 @@ _trace_ctx: contextvars.ContextVar[Optional[_TraceContext]] = contextvars.Contex
 
 
 class _TraceContext:
-    __slots__ = ("trace_id", "spans", "tokens_in", "tokens_out", "system_prompt", "span_stack")
+    __slots__ = (
+        "trace_id",
+        "spans",
+        "tokens_in",
+        "tokens_out",
+        "system_prompt",
+        "span_stack",
+    )
 
     def __init__(self, trace_id: str):
         self.trace_id = trace_id
@@ -59,16 +68,111 @@ class _TraceContext:
 # Shared state — trace() works at module level, observe() populates at runtime
 # ---------------------------------------------------------------------------
 
+
 class _State:
     agent_name: str = ""
     push_trace: Optional[Callable] = None
     original_post: Optional[Callable] = None  # original httpx/aiohttp/requests post
 
+
 _state = _State()
+
+
+def _trace_link_debug_enabled() -> bool:
+    import os
+
+    return os.environ.get("THEFORGE_DEBUG_TRACE_LINK") == "1"
+
+
+def _trace_link_debug_log(message: str, details: Optional[dict] = None) -> None:
+    if not _trace_link_debug_enabled():
+        return
+    try:
+        payload = json.dumps(details or {}, default=str)
+    except Exception:
+        payload = "{}"
+    logger.info(f"[theforge][trace-link] {message} {payload}")
 
 
 def _gen_id() -> str:
     return uuid.uuid4().hex[:16]
+
+
+TRACE_ID_RESPONSE_HEADER = "X-TheForge-Trace-Id"
+TOOL_CALLS_RESPONSE_HEADER = "X-TheForge-Tool-Calls"
+
+
+def _normalize_observed_tool_call(tool: Any, parameters: Any) -> dict:
+    if isinstance(parameters, dict):
+        return {"tool": tool or "unknown", "parameters": parameters}
+    if parameters in (None, ""):
+        return {"tool": tool or "unknown", "parameters": {}}
+    return {"tool": tool or "unknown", "parameters": {"input": parameters}}
+
+
+def _parse_span_input_to_params(span_input: Any) -> dict:
+    if not span_input:
+        return {}
+    try:
+        parsed = json.loads(span_input) if isinstance(span_input, str) else span_input
+    except Exception:
+        return {}
+
+    if isinstance(parsed, dict):
+        return parsed
+    if parsed in (None, ""):
+        return {}
+    return {"input": parsed}
+
+
+def _collect_tool_calls_from_spans(spans: list[dict]) -> list[dict]:
+    tool_calls: list[dict] = []
+    seen: set[str] = set()
+
+    def push(tool: Any, parameters: Any):
+        normalized = _normalize_observed_tool_call(tool, parameters)
+        key = f"{normalized['tool']}:{json.dumps(normalized['parameters'], sort_keys=True, default=str)}"
+        if key in seen:
+            return
+        seen.add(key)
+        tool_calls.append(normalized)
+
+    for span in spans or []:
+        if span.get("type") == "tool":
+            push(span.get("name"), _parse_span_input_to_params(span.get("input")))
+
+        requested = span.get("metadata", {}).get("tool_calls", [])
+        if isinstance(requested, list):
+            for tc in requested:
+                if isinstance(tc, dict):
+                    push(tc.get("tool"), tc.get("parameters"))
+
+    return tool_calls
+
+
+def _encode_tool_calls_header(tool_calls: list[dict]) -> str:
+    try:
+        return urllib.parse.quote(json.dumps(tool_calls), safe="")
+    except Exception:
+        return ""
+
+
+def _decode_tool_calls_header(value: str) -> list[dict]:
+    if not value:
+        return []
+    try:
+        parsed = json.loads(urllib.parse.unquote(value))
+    except Exception:
+        return []
+
+    if not isinstance(parsed, list):
+        return []
+
+    return [
+        _normalize_observed_tool_call(tc.get("tool"), tc.get("parameters"))
+        for tc in parsed
+        if isinstance(tc, dict)
+    ]
 
 
 def _now_iso() -> str:
@@ -116,6 +220,7 @@ def trace(
 
         my_func = trace(my_func, span_type=SpanType.TOOL)
     """
+
     def decorator(func: F) -> F:
         base_name = name or func.__name__ or "anonymous"
         stype = span_type.value if isinstance(span_type, SpanType) else str(span_type)
@@ -123,14 +228,36 @@ def trace(
         is_async = asyncio.iscoroutinefunction(func)
 
         if is_async:
+
             @functools.wraps(func)
             async def wrapper(*args: Any, **kwargs: Any) -> Any:
-                return await _traced_call(func, args, kwargs, base_name, stype, attrs, name_from, is_async=True)
+                return await _traced_call(
+                    func,
+                    args,
+                    kwargs,
+                    base_name,
+                    stype,
+                    attrs,
+                    name_from,
+                    is_async=True,
+                )
+
             return wrapper  # type: ignore
         else:
+
             @functools.wraps(func)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
-                return _traced_call(func, args, kwargs, base_name, stype, attrs, name_from, is_async=False)
+                return _traced_call(
+                    func,
+                    args,
+                    kwargs,
+                    base_name,
+                    stype,
+                    attrs,
+                    name_from,
+                    is_async=False,
+                )
+
             return wrapper  # type: ignore
 
     # Support both @trace and @trace(...)
@@ -158,11 +285,15 @@ def _traced_call(
 
     if ctx is not None:
         # --- Child span ---
-        return _run_child_span(func, args, kwargs, ctx, span_name, span_type, attrs, is_async)
+        return _run_child_span(
+            func, args, kwargs, ctx, span_name, span_type, attrs, is_async
+        )
 
     if _state.push_trace is not None:
         # --- New top-level trace ---
-        return _run_top_level_trace(func, args, kwargs, span_name, span_type, attrs, is_async)
+        return _run_top_level_trace(
+            func, args, kwargs, span_name, span_type, attrs, is_async
+        )
 
     # No observe() called — run as-is
     if is_async:
@@ -187,24 +318,32 @@ async def _run_child_span_async(func, args, kwargs, ctx, span_name, span_type, a
     finally:
         end = _now_ms()
         ctx.span_stack.pop()
-        ctx.spans.append({
-            "span_id": span_id,
-            "trace_id": ctx.trace_id,
-            "parent_id": parent_id,
-            "type": span_type,
-            "name": span_name,
-            "input": _serialize({"args": args, "kwargs": kwargs} if kwargs else list(args)),
-            "output": _serialize(result),
-            "latency_ms": round(end - start),
-            "tokens_in": 0,
-            "tokens_out": 0,
-            "model": "",
-            "status": status,
-            "error": error,
-            "metadata": attrs,
-            "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-            "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-        })
+        ctx.spans.append(
+            {
+                "span_id": span_id,
+                "trace_id": ctx.trace_id,
+                "parent_id": parent_id,
+                "type": span_type,
+                "name": span_name,
+                "input": _serialize(
+                    {"args": args, "kwargs": kwargs} if kwargs else list(args)
+                ),
+                "output": _serialize(result),
+                "latency_ms": round(end - start),
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "model": "",
+                "status": status,
+                "error": error,
+                "metadata": attrs,
+                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+            }
+        )
     return result
 
 
@@ -225,30 +364,40 @@ def _run_child_span_sync(func, args, kwargs, ctx, span_name, span_type, attrs):
     finally:
         end = _now_ms()
         ctx.span_stack.pop()
-        ctx.spans.append({
-            "span_id": span_id,
-            "trace_id": ctx.trace_id,
-            "parent_id": parent_id,
-            "type": span_type,
-            "name": span_name,
-            "input": _serialize({"args": args, "kwargs": kwargs} if kwargs else list(args)),
-            "output": _serialize(result),
-            "latency_ms": round(end - start),
-            "tokens_in": 0,
-            "tokens_out": 0,
-            "model": "",
-            "status": status,
-            "error": error,
-            "metadata": attrs,
-            "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-            "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-        })
+        ctx.spans.append(
+            {
+                "span_id": span_id,
+                "trace_id": ctx.trace_id,
+                "parent_id": parent_id,
+                "type": span_type,
+                "name": span_name,
+                "input": _serialize(
+                    {"args": args, "kwargs": kwargs} if kwargs else list(args)
+                ),
+                "output": _serialize(result),
+                "latency_ms": round(end - start),
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "model": "",
+                "status": status,
+                "error": error,
+                "metadata": attrs,
+                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+            }
+        )
     return result
 
 
 def _run_child_span(func, args, kwargs, ctx, span_name, span_type, attrs, is_async):
     if is_async:
-        return _run_child_span_async(func, args, kwargs, ctx, span_name, span_type, attrs)
+        return _run_child_span_async(
+            func, args, kwargs, ctx, span_name, span_type, attrs
+        )
     return _run_child_span_sync(func, args, kwargs, ctx, span_name, span_type, attrs)
 
 
@@ -270,23 +419,27 @@ async def _run_top_level_trace_async(func, args, kwargs, span_name, span_type, a
         end = _now_ms()
         _trace_ctx.reset(token)
         if _state.push_trace:
-            _state.push_trace({
-                "trace_id": trace_id,
-                "agent_name": _state.agent_name,
-                "session_id": "",
-                "input": _serialize(list(args)),
-                "output": _serialize(result),
-                "latency_ms": round(end - start),
-                "tokens_in": ctx.tokens_in,
-                "tokens_out": ctx.tokens_out,
-                "cost": 0,
-                "status": status,
-                "error": error,
-                "spans": ctx.spans,
-                "metadata": attrs,
-                "tags": [],
-                "created_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-            })
+            _state.push_trace(
+                {
+                    "trace_id": trace_id,
+                    "agent_name": _state.agent_name,
+                    "session_id": "",
+                    "input": _serialize(list(args)),
+                    "output": _serialize(result),
+                    "latency_ms": round(end - start),
+                    "tokens_in": ctx.tokens_in,
+                    "tokens_out": ctx.tokens_out,
+                    "cost": 0,
+                    "status": status,
+                    "error": error,
+                    "spans": ctx.spans,
+                    "metadata": attrs,
+                    "tags": [],
+                    "created_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                    .isoformat()
+                    .replace("+00:00", "Z"),
+                }
+            )
     return result
 
 
@@ -308,29 +461,35 @@ def _run_top_level_trace_sync(func, args, kwargs, span_name, span_type, attrs):
         end = _now_ms()
         _trace_ctx.reset(token)
         if _state.push_trace:
-            _state.push_trace({
-                "trace_id": trace_id,
-                "agent_name": _state.agent_name,
-                "session_id": "",
-                "input": _serialize(list(args)),
-                "output": _serialize(result),
-                "latency_ms": round(end - start),
-                "tokens_in": ctx.tokens_in,
-                "tokens_out": ctx.tokens_out,
-                "cost": 0,
-                "status": status,
-                "error": error,
-                "spans": ctx.spans,
-                "metadata": attrs,
-                "tags": [],
-                "created_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-            })
+            _state.push_trace(
+                {
+                    "trace_id": trace_id,
+                    "agent_name": _state.agent_name,
+                    "session_id": "",
+                    "input": _serialize(list(args)),
+                    "output": _serialize(result),
+                    "latency_ms": round(end - start),
+                    "tokens_in": ctx.tokens_in,
+                    "tokens_out": ctx.tokens_out,
+                    "cost": 0,
+                    "status": status,
+                    "error": error,
+                    "spans": ctx.spans,
+                    "metadata": attrs,
+                    "tags": [],
+                    "created_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                    .isoformat()
+                    .replace("+00:00", "Z"),
+                }
+            )
     return result
 
 
 def _run_top_level_trace(func, args, kwargs, span_name, span_type, attrs, is_async):
     if is_async:
-        return _run_top_level_trace_async(func, args, kwargs, span_name, span_type, attrs)
+        return _run_top_level_trace_async(
+            func, args, kwargs, span_name, span_type, attrs
+        )
     return _run_top_level_trace_sync(func, args, kwargs, span_name, span_type, attrs)
 
 
@@ -338,11 +497,23 @@ def _run_top_level_trace(func, args, kwargs, span_name, span_type, attrs, is_asy
 # start_span / with_span / get_active_span
 # ---------------------------------------------------------------------------
 
+
 class _SpanBuilder:
     """Fluent span builder — returned by start_span()."""
 
-    __slots__ = ("_span_id", "_parent_id", "_ctx", "_name", "_type", "_start",
-                 "_input", "_output", "_attrs", "_error", "_ended")
+    __slots__ = (
+        "_span_id",
+        "_parent_id",
+        "_ctx",
+        "_name",
+        "_type",
+        "_start",
+        "_input",
+        "_output",
+        "_attrs",
+        "_error",
+        "_ended",
+    )
 
     def __init__(self, ctx: _TraceContext, name: str, span_type: str):
         self._ctx = ctx
@@ -397,8 +568,12 @@ class _SpanBuilder:
             "status": "error" if self._error else "success",
             "error": self._error,
             "metadata": self._attrs,
-            "started_at": datetime.fromtimestamp(self._start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-            "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+            "started_at": datetime.fromtimestamp(self._start / 1000, tz=timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z"),
+            "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z"),
         }
         self._ctx.spans.append(span)
         return span
@@ -482,6 +657,7 @@ def _is_llm_url(url: str) -> bool:
 # LLM response parser
 # ---------------------------------------------------------------------------
 
+
 def _parse_llm_response(body: dict) -> dict:
     """Parse an LLM API response (OpenAI or Anthropic format)."""
     result: dict = {
@@ -509,7 +685,9 @@ def _parse_llm_response(body: dict) -> dict:
                         args = json.loads(args)
                     except Exception:
                         pass
-                result["tool_calls"].append({"tool": fn.get("name", "unknown"), "parameters": args})
+                result["tool_calls"].append(
+                    {"tool": fn.get("name", "unknown"), "parameters": args}
+                )
 
     # Anthropic format
     content = body.get("content")
@@ -518,12 +696,16 @@ def _parse_llm_response(body: dict) -> dict:
         result["output"] = "".join(texts)
         for c in content:
             if c.get("type") == "tool_use":
-                result["tool_calls"].append({"tool": c.get("name", "unknown"), "parameters": c.get("input", {})})
+                result["tool_calls"].append(
+                    {"tool": c.get("name", "unknown"), "parameters": c.get("input", {})}
+                )
 
     # Tokens
     usage = body.get("usage", {})
     result["tokens_in"] = usage.get("prompt_tokens") or usage.get("input_tokens") or 0
-    result["tokens_out"] = usage.get("completion_tokens") or usage.get("output_tokens") or 0
+    result["tokens_out"] = (
+        usage.get("completion_tokens") or usage.get("output_tokens") or 0
+    )
 
     return result
 
@@ -536,6 +718,7 @@ _patched = False
 _original_httpx_send = None
 _original_httpx_async_send = None
 _original_requests_send = None
+_original_urllib_open = None
 
 
 def _patch_httpx():
@@ -566,7 +749,9 @@ def _patch_httpx():
         system_prompt = ""
         tool_defs: list = []
         try:
-            body = json.loads(request.content.decode("utf-8")) if request.content else {}
+            body = (
+                json.loads(request.content.decode("utf-8")) if request.content else {}
+            )
             model = body.get("model", "")
             msgs = body.get("messages", [])
             input_messages = json.dumps(msgs)
@@ -628,8 +813,12 @@ def _patch_httpx():
                 "status": status,
                 "error": error_msg,
                 "metadata": metadata,
-                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
             }
             ctx.spans.append(span)
             ctx.tokens_in += llm["tokens_in"]
@@ -656,7 +845,9 @@ def _patch_httpx():
         system_prompt = ""
         tool_defs: list = []
         try:
-            body = json.loads(request.content.decode("utf-8")) if request.content else {}
+            body = (
+                json.loads(request.content.decode("utf-8")) if request.content else {}
+            )
             model = body.get("model", "")
             msgs = body.get("messages", [])
             input_messages = json.dumps(msgs)
@@ -718,8 +909,12 @@ def _patch_httpx():
                 "status": status,
                 "error": error_msg,
                 "metadata": metadata,
-                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
             }
             ctx.spans.append(span)
             ctx.tokens_in += llm["tokens_in"]
@@ -819,8 +1014,12 @@ def _patch_requests():
                 "status": status,
                 "error": error_msg,
                 "metadata": metadata,
-                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
             }
             ctx.spans.append(span)
             ctx.tokens_in += llm["tokens_in"]
@@ -831,6 +1030,145 @@ def _patch_requests():
         return resp
 
     requests.Session.send = _patched_send
+
+
+def _patch_urllib():
+    """Monkey-patch urllib.request to capture LLM calls in configure() bridge."""
+    global _original_urllib_open
+
+    try:
+        import urllib.request
+    except ImportError:
+        return
+
+    if _original_urllib_open is not None:
+        return
+
+    _original_urllib_open = urllib.request.urlopen
+
+    def _patched_urlopen(url_or_req, data=None, timeout=None, **kwargs):
+        ctx = _trace_ctx.get()
+
+        url_str = (
+            str(url_or_req) if not hasattr(url_or_req, "url") else str(url_or_req.url)
+        )
+
+        if not _is_llm_url(url_str) or ctx is None:
+            return _original_urllib_open(url_or_req, data, timeout, **kwargs)
+
+        model = ""
+        input_messages = ""
+        system_prompt = ""
+        tool_defs: list = []
+
+        if hasattr(url_or_req, "data") and url_or_req.data:
+            try:
+                body = json.loads(url_or_req.data.decode("utf-8"))
+                model = body.get("model", "")
+                msgs = body.get("messages", [])
+                input_messages = json.dumps(msgs)
+                tool_defs = body.get("tools", [])
+                sys_msg = next((m for m in msgs if m.get("role") == "system"), None)
+                if sys_msg:
+                    system_prompt = sys_msg.get("content", "")
+            except Exception:
+                pass
+        elif data:
+            try:
+                body = (
+                    json.loads(data.decode("utf-8")) if isinstance(data, bytes) else {}
+                )
+                model = body.get("model", "")
+                msgs = body.get("messages", [])
+                input_messages = json.dumps(msgs)
+                tool_defs = body.get("tools", [])
+            except Exception:
+                pass
+
+        span_id = _gen_id()
+        parent_id = ctx.span_stack[-1] if ctx.span_stack else ""
+        start = _now_ms()
+        status = "success"
+        error_msg = ""
+        resp_body = ""
+
+        try:
+            resp = _original_urllib_open(url_or_req, data, timeout, **kwargs)
+            resp_body = resp.read().decode("utf-8")
+
+            class _PatchedResponse:
+                def __init__(self, orig, body):
+                    self._orig = orig
+                    self._body = body
+
+                def read(self, n=None):
+                    if n is None:
+                        return (
+                            self._body.encode("utf-8")
+                            if isinstance(self._body, str)
+                            else self._body
+                        )
+                    return (
+                        self._body.encode("utf-8")[n:]
+                        if isinstance(self._body, str)
+                        else self._body[n:]
+                    )
+
+                def __getattr__(self, name):
+                    return getattr(self._orig, name)
+
+            return _PatchedResponse(resp, resp_body)
+        except Exception as exc:
+            status = "error"
+            error_msg = str(exc)
+            raise
+        finally:
+            end = _now_ms()
+            parsed = {}
+            try:
+                parsed = json.loads(resp_body) if resp_body else {}
+            except Exception:
+                pass
+
+            llm = _parse_llm_response(parsed)
+
+            metadata = {}
+            if system_prompt:
+                metadata["system_prompt"] = system_prompt
+            if tool_defs:
+                metadata["tool_count"] = len(tool_defs)
+            if llm["tool_calls"]:
+                metadata["tool_calls"] = llm["tool_calls"]
+
+            span = {
+                "span_id": span_id,
+                "trace_id": ctx.trace_id,
+                "parent_id": parent_id,
+                "type": "llm",
+                "name": model or "LLM",
+                "input": input_messages,
+                "output": llm["output"] or resp_body or "",
+                "latency_ms": round(end - start),
+                "tokens_in": llm["tokens_in"],
+                "tokens_out": llm["tokens_out"],
+                "model": model,
+                "status": status,
+                "error": error_msg,
+                "metadata": metadata,
+                "started_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "ended_at": datetime.fromtimestamp(end / 1000, tz=timezone.utc)
+                .isoformat()
+                .replace("+00:00", "Z"),
+            }
+            ctx.spans.append(span)
+            ctx.tokens_in += llm["tokens_in"]
+            ctx.tokens_out += llm["tokens_out"]
+            if system_prompt and not ctx.system_prompt:
+                ctx.system_prompt = system_prompt
+
+    urllib.request.urlopen = _patched_urlopen
 
 
 # ---------------------------------------------------------------------------
@@ -891,6 +1229,7 @@ def _flush_traces():
     # Use urllib to avoid circular monkey-patch issues
     try:
         import urllib.request
+
         req = urllib.request.Request(
             url,
             data=payload,
@@ -914,6 +1253,7 @@ def _flush_traces():
 # ---------------------------------------------------------------------------
 # Framework middleware
 # ---------------------------------------------------------------------------
+
 
 def _create_middleware(
     agent_name: str,
@@ -940,6 +1280,7 @@ def _create_middleware(
 
             # Collect request body
             body_chunks = []
+
             async def receive_wrapper():
                 msg = await receive()
                 if msg["type"] == "http.request":
@@ -950,19 +1291,23 @@ def _create_middleware(
             response_chunks = []
             response_status = 200
             response_headers = {}
+            response_messages = []
 
             async def send_wrapper(message):
                 nonlocal response_status, response_headers
+                response_messages.append(message)
                 if message["type"] == "http.response.start":
                     response_status = message.get("status", 200)
                     response_headers = {
-                        k.decode("utf-8") if isinstance(k, bytes) else k:
-                        v.decode("utf-8") if isinstance(v, bytes) else v
+                        k.decode("utf-8") if isinstance(k, bytes) else k: v.decode(
+                            "utf-8"
+                        )
+                        if isinstance(v, bytes)
+                        else v
                         for k, v in message.get("headers", [])
                     }
                 elif message["type"] == "http.response.body":
                     response_chunks.append(message.get("body", b""))
-                return await send(message)
 
             # Create trace context
             trace_id = "tr-" + _gen_id()
@@ -977,7 +1322,9 @@ def _create_middleware(
                 end = _now_ms()
 
                 input_body = b"".join(body_chunks).decode("utf-8", errors="replace")
-                output_body = b"".join(response_chunks).decode("utf-8", errors="replace")
+                output_body = b"".join(response_chunks).decode(
+                    "utf-8", errors="replace"
+                )
 
                 real_tokens_in = ctx.tokens_in or len(input_body) // 4
                 real_tokens_out = ctx.tokens_out or len(output_body) // 4
@@ -1000,32 +1347,74 @@ def _create_middleware(
                         session_id = val
 
                 status = "error" if response_status >= 400 else "success"
+                observed_tool_calls = _collect_tool_calls_from_spans(ctx.spans)
 
-                _push_trace({
-                    "trace_id": trace_id,
-                    "agent_name": agent_name,
-                    "session_id": session_id,
-                    "input": input_body if capture_input else "",
-                    "output": output_body if capture_output else "",
-                    "latency_ms": round(end - start),
-                    "tokens_in": real_tokens_in,
-                    "tokens_out": real_tokens_out,
-                    "cost": 0,
-                    "status": status,
-                    "error": output_body[:500] if status == "error" else "",
-                    "spans": ctx.spans,
-                    "metadata": {
-                        "http_method": method,
-                        "http_route": path,
-                        "http_status_code": response_status,
-                        "content_type": content_type,
-                        "user_agent": user_agent,
-                        "host": host,
-                        **({"system_prompt": ctx.system_prompt} if ctx.system_prompt else {}),
-                    },
-                    "tags": [],
-                    "created_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-                })
+                _push_trace(
+                    {
+                        "trace_id": trace_id,
+                        "agent_name": agent_name,
+                        "session_id": session_id,
+                        "input": input_body if capture_input else "",
+                        "output": output_body if capture_output else "",
+                        "latency_ms": round(end - start),
+                        "tokens_in": real_tokens_in,
+                        "tokens_out": real_tokens_out,
+                        "cost": 0,
+                        "status": status,
+                        "error": output_body[:500] if status == "error" else "",
+                        "spans": ctx.spans,
+                        "metadata": {
+                            "http_method": method,
+                            "http_route": path,
+                            "http_status_code": response_status,
+                            "content_type": content_type,
+                            "user_agent": user_agent,
+                            "host": host,
+                            **(
+                                {"system_prompt": ctx.system_prompt}
+                                if ctx.system_prompt
+                                else {}
+                            ),
+                        },
+                        "tags": [],
+                        "created_at": datetime.fromtimestamp(
+                            start / 1000, tz=timezone.utc
+                        )
+                        .isoformat()
+                        .replace("+00:00", "Z"),
+                    }
+                )
+
+                for message in response_messages:
+                    if message["type"] == "http.response.start":
+                        headers = list(message.get("headers", []))
+                        headers.append(
+                            (
+                                TRACE_ID_RESPONSE_HEADER.lower().encode("utf-8"),
+                                trace_id.encode("utf-8"),
+                            )
+                        )
+                        if observed_tool_calls:
+                            headers.append(
+                                (
+                                    TOOL_CALLS_RESPONSE_HEADER.lower().encode("utf-8"),
+                                    _encode_tool_calls_header(observed_tool_calls).encode(
+                                        "utf-8"
+                                    ),
+                                )
+                            )
+                        message = {**message, "headers": headers}
+                    _trace_link_debug_log(
+                        "observe.attach_response_headers",
+                        {
+                            "trace_id": trace_id,
+                            "observed_tool_calls": len(observed_tool_calls),
+                            "tool_names": [
+                                tc.get("tool") for tc in observed_tool_calls[:5]
+                            ],
+                        },
+                    )
+                    await send(message)
 
     # --- WSGI middleware (Flask, Django) ---
     class WSGIMiddleware:
@@ -1044,24 +1433,42 @@ def _create_middleware(
                 content_length = int(environ.get("CONTENT_LENGTH", 0))
             except (ValueError, TypeError):
                 content_length = 0
-            input_body = environ["wsgi.input"].read(content_length).decode("utf-8", errors="replace")
+            input_body = (
+                environ["wsgi.input"]
+                .read(content_length)
+                .decode("utf-8", errors="replace")
+            )
             # Re-wrap so the app can still read it
             import io
+
             environ["wsgi.input"] = io.BytesIO(input_body.encode("utf-8"))
 
             trace_id = "tr-" + _gen_id()
             ctx = _TraceContext(trace_id)
             start = _now_ms()
 
+            response_status = ["200 OK"]
             response_status_code = [200]
             response_chunks = []
+            response_headers = [[]]
+            response_exc_info = [None]
+            result = None
 
             def custom_start_response(status, headers, exc_info=None):
+                response_status[0] = status
+                response_headers[0] = list(headers)
+                response_exc_info[0] = exc_info
                 try:
                     response_status_code[0] = int(status.split(" ", 1)[0])
                 except Exception:
                     pass
-                return start_response(status, headers, exc_info)
+
+                def write(data):
+                    if isinstance(data, str):
+                        data = data.encode("utf-8")
+                    response_chunks.append(data)
+
+                return write
 
             token = _trace_ctx.set(ctx)
             try:
@@ -1069,45 +1476,78 @@ def _create_middleware(
                 # Collect response
                 for chunk in result:
                     response_chunks.append(chunk)
-                    yield chunk
-                if hasattr(result, "close"):
-                    result.close()
             finally:
                 _trace_ctx.reset(token)
+                if result is not None and hasattr(result, "close"):
+                    result.close()
                 end = _now_ms()
-                output_body = b"".join(response_chunks).decode("utf-8", errors="replace")
+                output_body = b"".join(response_chunks).decode(
+                    "utf-8", errors="replace"
+                )
 
                 real_tokens_in = ctx.tokens_in or len(input_body) // 4
                 real_tokens_out = ctx.tokens_out or len(output_body) // 4
 
                 status_code = response_status_code[0]
                 status = "error" if status_code >= 400 else "success"
+                observed_tool_calls = _collect_tool_calls_from_spans(ctx.spans)
 
-                _push_trace({
+                _push_trace(
+                    {
+                        "trace_id": trace_id,
+                        "agent_name": agent_name,
+                        "session_id": environ.get("HTTP_X_SESSION_ID", ""),
+                        "input": input_body if capture_input else "",
+                        "output": output_body if capture_output else "",
+                        "latency_ms": round(end - start),
+                        "tokens_in": real_tokens_in,
+                        "tokens_out": real_tokens_out,
+                        "cost": 0,
+                        "status": status,
+                        "error": output_body[:500] if status == "error" else "",
+                        "spans": ctx.spans,
+                        "metadata": {
+                            "http_method": method,
+                            "http_route": path,
+                            "http_status_code": status_code,
+                            "content_type": environ.get("CONTENT_TYPE", ""),
+                            "user_agent": environ.get("HTTP_USER_AGENT", ""),
+                            "host": environ.get("HTTP_HOST", ""),
+                            **(
+                                {"system_prompt": ctx.system_prompt}
+                                if ctx.system_prompt
+                                else {}
+                            ),
+                        },
+                        "tags": [],
+                        "created_at": datetime.fromtimestamp(
+                            start / 1000, tz=timezone.utc
+                        )
+                        .isoformat()
+                        .replace("+00:00", "Z"),
+                    }
+                )
+
+            headers = list(response_headers[0])
+            headers.append((TRACE_ID_RESPONSE_HEADER, trace_id))
+            if observed_tool_calls:
+                headers.append(
+                    (
+                        TOOL_CALLS_RESPONSE_HEADER,
+                        _encode_tool_calls_header(observed_tool_calls),
+                    )
+                )
+            _trace_link_debug_log(
+                "observe.attach_response_headers",
+                {
                     "trace_id": trace_id,
-                    "agent_name": agent_name,
-                    "session_id": environ.get("HTTP_X_SESSION_ID", ""),
-                    "input": input_body if capture_input else "",
-                    "output": output_body if capture_output else "",
-                    "latency_ms": round(end - start),
-                    "tokens_in": real_tokens_in,
-                    "tokens_out": real_tokens_out,
-                    "cost": 0,
-                    "status": status,
-                    "error": output_body[:500] if status == "error" else "",
-                    "spans": ctx.spans,
-                    "metadata": {
-                        "http_method": method,
-                        "http_route": path,
-                        "http_status_code": status_code,
-                        "content_type": environ.get("CONTENT_TYPE", ""),
-                        "user_agent": environ.get("HTTP_USER_AGENT", ""),
-                        "host": environ.get("HTTP_HOST", ""),
-                        **({"system_prompt": ctx.system_prompt} if ctx.system_prompt else {}),
-                    },
-                    "tags": [],
-                    "created_at": datetime.fromtimestamp(start / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
-                })
+                    "observed_tool_calls": len(observed_tool_calls),
+                    "tool_names": [tc.get("tool") for tc in observed_tool_calls[:5]],
+                },
+            )
+            start_response(response_status[0], headers, response_exc_info[0])
+            for chunk in response_chunks:
+                yield chunk
 
     return ASGIMiddleware, WSGIMiddleware
 
@@ -1115,6 +1555,7 @@ def _create_middleware(
 # ---------------------------------------------------------------------------
 # observe() — main entry point
 # ---------------------------------------------------------------------------
+
 
 def observe(
     *,
@@ -1208,8 +1649,14 @@ def _attach_to_app(app: Any, ASGIMiddleware, WSGIMiddleware):
         return
 
     # Django — has get_response (middleware instance)
-    if callable(app) and hasattr(app, "__module__") and "django" in getattr(app, "__module__", ""):
-        logger.warning("[theforge] For Django, add WSGIMiddleware to MIDDLEWARE in settings.py")
+    if (
+        callable(app)
+        and hasattr(app, "__module__")
+        and "django" in getattr(app, "__module__", "")
+    ):
+        logger.warning(
+            "[theforge] For Django, add WSGIMiddleware to MIDDLEWARE in settings.py"
+        )
         return
 
     # Generic ASGI app (Starlette/Litestar without add_middleware)
@@ -1220,7 +1667,9 @@ def _attach_to_app(app: Any, ASGIMiddleware, WSGIMiddleware):
         app.__call__ = middleware.__call__
         return
 
-    logger.warning("[theforge] Could not auto-detect framework. Use asgi_middleware or wsgi_middleware manually.")
+    logger.warning(
+        "[theforge] Could not auto-detect framework. Use asgi_middleware or wsgi_middleware manually."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1239,7 +1688,9 @@ async def get_prompt(slug: str, variables: Optional[dict[str, str]] = None) -> s
         prompt = await get_prompt("my-agent", variables={"user_name": "Alice"})
     """
     if not _platform_url or not _api_key:
-        raise RuntimeError("get_prompt: call observe() first to set platform_url and api_key")
+        raise RuntimeError(
+            "get_prompt: call observe() first to set platform_url and api_key"
+        )
     url = f"{_platform_url}/api/v1/prompts/resolve?slug={slug}"
     req = urllib.request.Request(url, headers={"X-API-Key": _api_key})
     try:
@@ -1257,7 +1708,9 @@ async def get_prompt(slug: str, variables: Optional[dict[str, str]] = None) -> s
 def get_prompt_sync(slug: str, variables: Optional[dict[str, str]] = None) -> str:
     """Synchronous version of get_prompt for non-async contexts."""
     if not _platform_url or not _api_key:
-        raise RuntimeError("get_prompt_sync: call observe() first to set platform_url and api_key")
+        raise RuntimeError(
+            "get_prompt_sync: call observe() first to set platform_url and api_key"
+        )
     url = f"{_platform_url}/api/v1/prompts/resolve?slug={slug}"
     req = urllib.request.Request(url, headers={"X-API-Key": _api_key})
     try:
@@ -1276,6 +1729,7 @@ def get_prompt_sync(slug: str, variables: Optional[dict[str, str]] = None) -> st
 # configure() — Bridge / Test Runner mode
 # ---------------------------------------------------------------------------
 
+
 def configure(
     *,
     name: str,
@@ -1291,8 +1745,8 @@ def configure(
     """Start a bridge server between the Go test runner and the user's agent.
 
     Translates standardized test runner requests into the agent's format and
-    normalizes responses back. Serves a manifest so the test runner knows how
-    to communicate with the agent.
+    normalizes responses back. Tool_calls are captured by intercepting LLM API
+    calls during the request - works with any framework.
 
     Args:
         name: Agent name.
@@ -1303,9 +1757,6 @@ def configure(
             - message_field: str (default "message")
             - context_field: str | None (default None)
             - response_text_field: str (default "text")
-            - tool_calls_field: str (default "tool_calls")
-            - tool_name_field: str (default "tool")
-            - tool_params_field: str (default "parameters")
         description: Agent description.
         model: Model name/identifier.
         system_prompt: System prompt used by the agent.
@@ -1316,24 +1767,36 @@ def configure(
     import http.server
     import base64
 
-    # Normalize chat config
+    _patch_httpx()
+    _patch_requests()
+    _patch_urllib()
+
     chat_endpoint = chat.get("endpoint", "/chat")
     chat_method = chat.get("method", "POST").upper()
     message_field = chat.get("message_field", chat.get("messageField", "message"))
     context_field = chat.get("context_field", chat.get("contextField", None))
-    response_text_field = chat.get("response_text_field", chat.get("responseTextField", "text"))
-    tool_calls_field = chat.get("tool_calls_field", chat.get("toolCallsField", "tool_calls"))
+    response_text_field = chat.get(
+        "response_text_field", chat.get("responseTextField", "text")
+    )
+    tool_calls_field = chat.get(
+        "tool_calls_field", chat.get("toolCallsField", "tool_calls")
+    )
     tool_name_field = chat.get("tool_name_field", chat.get("toolNameField", "tool"))
-    tool_params_field = chat.get("tool_params_field", chat.get("toolParamsField", "parameters"))
+    tool_params_field = chat.get(
+        "tool_params_field", chat.get("toolParamsField", "parameters")
+    )
 
     normalized_tools = [
-        {"name": t["name"], "description": t.get("description", ""), "parameters": t.get("parameters", {})}
+        {
+            "name": t["name"],
+            "description": t.get("description", ""),
+            "parameters": t.get("parameters", {}),
+        }
         for t in (tools or [])
     ]
 
     auth_config = auth or {"type": "none"}
 
-    # Build manifest for Go test runner
     manifest = {
         "sdk_version": "1.0.0",
         "agent_name": name,
@@ -1366,7 +1829,9 @@ def configure(
         elif atype == "api_key":
             headers[header or "X-API-Key"] = token
         elif atype == "basic":
-            headers["Authorization"] = f"Basic {base64.b64encode(token.encode()).decode()}"
+            headers["Authorization"] = (
+                f"Basic {base64.b64encode(token.encode()).decode()}"
+            )
         return headers
 
     def proxy_chat(standard_req: dict) -> dict:
@@ -1390,21 +1855,45 @@ def configure(
 
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
+                trace_id = resp.headers.get(TRACE_ID_RESPONSE_HEADER, "")
+                observed_tool_calls = _decode_tool_calls_header(
+                    resp.headers.get(TOOL_CALLS_RESPONSE_HEADER, "")
+                )
                 data = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
             raise RuntimeError(f"Agent returned error: {exc}")
 
         text = data.get(response_text_field, "")
         raw_tool_calls = data.get(tool_calls_field, [])
-        tool_calls = [
-            {
-                "tool": tc.get(tool_name_field) or tc.get("name") or tc.get("tool") or "unknown",
-                "parameters": tc.get(tool_params_field) or tc.get("parameters") or tc.get("args") or {},
-            }
-            for tc in raw_tool_calls
-        ]
+        if isinstance(raw_tool_calls, list):
+            response_tool_calls = [
+                _normalize_observed_tool_call(
+                    tc.get(tool_name_field) or tc.get("name") or tc.get("tool"),
+                    tc.get(tool_params_field) or tc.get("parameters") or tc.get("args"),
+                )
+                for tc in raw_tool_calls
+                if isinstance(tc, dict)
+            ]
+        else:
+            response_tool_calls = []
 
-        return {"text": text, "tool_calls": tool_calls}
+        tool_calls = response_tool_calls or observed_tool_calls
+        _trace_link_debug_log(
+            "configure.proxy_chat",
+            {
+                "trace_id": trace_id or None,
+                "response_tool_calls": len(response_tool_calls),
+                "observed_tool_calls": len(observed_tool_calls),
+                "selected_source": (
+                    "response_body" if len(response_tool_calls) > 0 else "observe_header"
+                ),
+                "selected_tool_calls": len(tool_calls),
+            },
+        )
+        result = {"text": text, "tool_calls": tool_calls}
+        if trace_id:
+            result["trace_id"] = trace_id
+        return result
 
     # --- Bridge HTTP server ---
     class BridgeHandler(http.server.BaseHTTPRequestHandler):
@@ -1434,12 +1923,15 @@ def configure(
             if self.path == "/__tester__/manifest":
                 self._json_response(200, manifest)
             elif self.path == "/health":
-                self._json_response(200, {
-                    "status": "healthy",
-                    "agent": name,
-                    "model": model or "unknown",
-                    "bridge": True,
-                })
+                self._json_response(
+                    200,
+                    {
+                        "status": "healthy",
+                        "agent": name,
+                        "model": model or "unknown",
+                        "bridge": True,
+                    },
+                )
             elif self.path == "/tools":
                 self._json_response(200, normalized_tools)
             else:
@@ -1454,7 +1946,9 @@ def configure(
                     result = proxy_chat(parsed)
                     self._json_response(200, result)
                 except Exception as exc:
-                    self._json_response(500, {"text": f"Bridge error: {exc}", "tool_calls": []})
+                    self._json_response(
+                        500, {"text": f"Bridge error: {exc}", "tool_calls": []}
+                    )
             else:
                 self._json_response(404, {"error": "Not found"})
 

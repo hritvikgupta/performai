@@ -1,4 +1,4 @@
-.PHONY: build run test clean
+.PHONY: build run test clean release-sdks release-node-sdk release-python-sdk release-sdks-dry-run
 
 build:
 	go build -o ai-agent-tester cmd/main.go
@@ -21,5 +21,17 @@ deps:
 
 fmt:
 	go fmt ./...
+
+release-sdks:
+	./scripts/release-sdks.sh
+
+release-node-sdk:
+	./scripts/release-sdks.sh --node-only
+
+release-python-sdk:
+	./scripts/release-sdks.sh --python-only
+
+release-sdks-dry-run:
+	./scripts/release-sdks.sh --dry-run
 
 .DEFAULT_GOAL := build

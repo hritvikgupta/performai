@@ -6,9 +6,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"os"
 	"time"
 )
+
+func traceLinkDebugEnabled() bool {
+	return os.Getenv("THEFORGE_DEBUG_TRACE_LINK") == "1"
+}
 
 // Client talks to the agent being tested
 type Client struct {
@@ -173,6 +179,14 @@ func (c *Client) SendMessage(msg string, context map[string]interface{}) (*types
 	var agentResp types.AgentResponse
 	if err := json.Unmarshal(body, &agentResp); err != nil {
 		return nil, fmt.Errorf("parse response: %w", err)
+	}
+
+	if traceLinkDebugEnabled() {
+		toolNames := make([]string, 0, len(agentResp.ToolCalls))
+		for _, tc := range agentResp.ToolCalls {
+			toolNames = append(toolNames, tc.Tool)
+		}
+		log.Printf("[trace-link] go.client parsed response: trace_id=%q tool_calls=%d tools=%v", agentResp.TraceID, len(agentResp.ToolCalls), toolNames)
 	}
 
 	return &agentResp, nil

@@ -7,8 +7,8 @@ Usage:
   3. Point The Forge at http://localhost:4000
 """
 
-import sys
 import os
+import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "ai-agent-tester", "sdk", "python"))
 
@@ -17,7 +17,7 @@ from theforge import configure
 configure(
     name="Web Research Agent (Python)",
     description="A web research agent that searches, scrapes, and summarizes web content.",
-    url="http://localhost:3001",
+    url="http://localhost:3000",
     chat={
         "endpoint": "/chat",
         "message_field": "message",

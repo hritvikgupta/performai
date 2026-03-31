@@ -357,6 +357,7 @@ func (tr *ToolRegistry) handleSendMessage(args json.RawMessage) (string, error) 
 	result := map[string]interface{}{
 		"text":             resp.Text,
 		"tool_calls":       resp.ToolCalls,
+		"trace_id":         resp.TraceID,
 		"response_time_ms": elapsed,
 	}
 	data, _ := json.Marshal(result)
@@ -395,6 +396,7 @@ func (tr *ToolRegistry) runSingleConversation(convID, message, testType, testDes
 			"conversation_id": convLog.ID,
 		}, convLog
 	}
+	traceID := resp.TraceID
 
 	agentTurn := types.ConversationTurn{
 		Role:        "agent",
@@ -439,6 +441,7 @@ func (tr *ToolRegistry) runSingleConversation(convID, message, testType, testDes
 			})
 			break
 		}
+		traceID = resp.TraceID
 
 		nextTurn := types.ConversationTurn{
 			Role:        "agent",
@@ -480,6 +483,7 @@ func (tr *ToolRegistry) runSingleConversation(convID, message, testType, testDes
 		"duration_ms":     convLog.DurationMs,
 		"final_response":  finalResponse,
 		"tool_calls_made": toolCallsMade,
+		"trace_id":        traceID,
 		"errors":          errors,
 	}, convLog
 }

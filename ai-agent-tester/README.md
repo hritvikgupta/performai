@@ -21,6 +21,28 @@ go run cmd/main.go
 go run cmd/main.go -port 8080 -openrouter-key "your-key"
 ```
 
+## SDK Release
+
+This repo ships two SDK packages:
+
+- Node.js: `@forgeagent/sdk` from `sdk/node`
+- Python: `theforge` from `sdk/python`
+
+Local release (reads `NPM_TOKEN` and `PYPI_TOKEN` from `ai-agent-tester/.env`):
+
+```bash
+# Build checks only (no publish)
+make release-sdks-dry-run
+
+# Publish both SDKs
+make release-sdks
+```
+
+GitHub Actions release is available at `.github/workflows/release-sdks.yml` and expects repository secrets:
+
+- `NPM_TOKEN`
+- `PYPI_TOKEN`
+
 ## API Usage
 
 ### Run a Test

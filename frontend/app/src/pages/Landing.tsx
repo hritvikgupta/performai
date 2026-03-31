@@ -535,7 +535,7 @@ const Landing = ({ onEnterApp, onLogin }: LandingProps) => {
   trace,
   SpanType,
   runEvalDataset,
-} = require("@theforge/sdk");
+} = require("@forgeagent/sdk");
 
 observe({
   name: "Support Agent",

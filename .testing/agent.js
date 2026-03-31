@@ -6,7 +6,7 @@ const {
   observe,
   runEvalDataset,
   callAgentHttp,
-} = require("../ai-agent-tester/sdk/node");
+} = require("@forgeagent/sdk");
 
 const app = express();
 app.use(express.json());
@@ -15,7 +15,7 @@ app.use(express.static(path.join(__dirname, "public")));
 // ---------- Config ----------
 const OPENROUTER_API_KEY =
   process.env.OPENROUTER_API_KEY ||
-  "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";
+  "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";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.MODEL || "openai/gpt-5.4-nano";
 
@@ -414,11 +414,13 @@ async function callLLM(messages) {
 // ---------- Routes ----------
 
 app.post("/chat", async (req, res) => {
+  let messages;
+  let snapshotLen = 0;
   try {
     const { message, context } = req.body;
     const sessionId = (context && context.session_id) || "default";
-    const messages = getSession(sessionId);
-    const snapshotLen = messages.length;
+    messages = getSession(sessionId);
+    snapshotLen = messages.length;
 
     // If there's a tool result from the Go tester (bridge mode), feed it back
     if (context && context.tool_result) {
@@ -474,7 +476,7 @@ app.post("/chat", async (req, res) => {
   } catch (err) {
     console.error("[ReAct] Error:", err.message);
     // Rollback session to avoid poisoned history (tool_calls without tool responses)
-    messages.splice(snapshotLen);
+    if (messages) messages.splice(snapshotLen);
     res.status(500).json({ text: `Agent error: ${err.message}`, tool_calls: [] });
   }
 });

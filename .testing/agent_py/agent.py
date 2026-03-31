@@ -15,7 +15,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-# Add SDK to path
+# Use local SDK during development/testing.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "ai-agent-tester", "sdk", "python"))
 
 from theforge import trace, SpanType, observe
@@ -25,7 +25,7 @@ app = FastAPI()
 # ---------- Config ----------
 OPENROUTER_API_KEY = os.environ.get(
     "OPENROUTER_API_KEY",
-    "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",
+    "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",
 )
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = os.environ.get("MODEL", "openai/gpt-5.4-nano")

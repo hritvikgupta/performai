@@ -1,5 +1,5 @@
 /**
- * The Forge — Node.js SDK (@theforge/sdk)
+ * The Forge — Node.js SDK (@forgeagent/sdk)
  *
  * The user creates a test config file that describes their agent,
  * then runs it. The SDK starts a bridge server that our Go platform
@@ -7,7 +7,7 @@
  *
  * Usage — user creates test.config.js:
  *
- *   const { configure } = require('@theforge/sdk');
+ *   const { configure } = require('@forgeagent/sdk');
  *
  *   configure({
  *     name: "My Agent",
@@ -55,6 +55,127 @@ const SpanType = Object.freeze({
 // Shared state — populated by observe(), read by trace() at runtime
 const _state = { agentName: "", pushTrace: null, platformUrl: "", apiKey: "", _originalFetch: null };
 
+// Original fetch (patched by observe() and configure())
+let _fetchPatched = false;
+let _originalFetch = null;
+
+// --- Set up fetch interception for bridge mode ---
+function _ensureFetchPatched() {
+  if (_fetchPatched) return;
+  _originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async function (url, options) {
+    const urlStr = typeof url === "string" ? url : url.toString();
+    const isLLM = LLM_URL_PATTERNS.some((p) => p.test(urlStr));
+    const ctx = _traceCtx.getStore();
+
+    if (!isLLM || !ctx) {
+      return _originalFetch(url, options);
+    }
+
+    const spanId = "sp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    const spanStart = Date.now();
+
+    let model = "";
+    let inputMessages = "";
+    let toolDefs = [];
+    let systemPrompt = "";
+    try {
+      const body = typeof options?.body === "string" ? JSON.parse(options.body) : options?.body;
+      model = body?.model || "";
+      const msgs = body?.messages || [];
+      inputMessages = JSON.stringify(msgs);
+      toolDefs = body?.tools || [];
+      const sysMsg = msgs.find((m) => m.role === "system");
+      if (sysMsg) systemPrompt = sysMsg.content || "";
+      if (!systemPrompt && body?.system) {
+        systemPrompt = typeof body.system === "string" ? body.system : JSON.stringify(body.system);
+      }
+    } catch {}
+
+    let resp, respBody, error;
+    try {
+      resp = await _originalFetch(url, options);
+      respBody = await resp.text();
+    } catch (err) {
+      error = err;
+    }
+
+    const spanEnd = Date.now();
+    const spanLatency = spanEnd - spanStart;
+
+    let outputText = "";
+    let tokensIn = 0;
+    let tokensOut = 0;
+    let toolCalls = [];
+    let spanStatus = error || (resp && !resp.ok) ? "error" : "success";
+
+    if (respBody) {
+      try {
+        const parsed = JSON.parse(respBody);
+        const choice = parsed.choices?.[0];
+        if (choice) {
+          outputText = choice.message?.content || "";
+          if (choice.message?.tool_calls) {
+            toolCalls = choice.message.tool_calls.map((tc) => ({
+              tool: tc.function?.name || "unknown",
+              parameters: typeof tc.function?.arguments === "string"
+                ? JSON.parse(tc.function.arguments)
+                : tc.function?.arguments || {},
+            }));
+          }
+        }
+        if (parsed.content && Array.isArray(parsed.content)) {
+          outputText = parsed.content.map(c => c.text || "").join("");
+          toolCalls = parsed.content
+            .filter(c => c.type === "tool_use")
+            .map(c => ({ tool: c.name, parameters: c.input || {} }));
+        }
+        if (parsed.usage) {
+          tokensIn = parsed.usage.prompt_tokens || parsed.usage.input_tokens || 0;
+          tokensOut = parsed.usage.completion_tokens || parsed.usage.output_tokens || 0;
+        }
+      } catch {}
+    }
+
+    const llmSpan = {
+      span_id: spanId,
+      trace_id: ctx.traceId,
+      parent_id: ctx.spanStack[ctx.spanStack.length - 1] || "",
+      type: "llm",
+      name: model || "LLM",
+      input: inputMessages,
+      output: outputText || respBody || "",
+      latency_ms: spanLatency,
+      tokens_in: tokensIn,
+      tokens_out: tokensOut,
+      model: model,
+      status: spanStatus,
+      error: error ? error.message : "",
+      metadata: {
+        ...(systemPrompt ? { system_prompt: systemPrompt } : {}),
+        ...(toolDefs.length > 0 ? { tool_count: toolDefs.length } : {}),
+        ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+      },
+      started_at: new Date(spanStart).toISOString(),
+      ended_at: new Date(spanEnd).toISOString(),
+    };
+
+    ctx.spans.push(llmSpan);
+    ctx.tokensIn += tokensIn;
+    ctx.tokensOut += tokensOut;
+    if (systemPrompt && !ctx.systemPrompt) ctx.systemPrompt = systemPrompt;
+
+    if (error) throw error;
+    return new Response(respBody, {
+      status: resp.status,
+      statusText: resp.statusText,
+      headers: resp.headers,
+    });
+  };
+  _fetchPatched = true;
+}
+
 function _genSpanId() {
   return "sp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
 }
@@ -66,7 +187,7 @@ function _genTraceId() {
 /**
  * trace(fn, opts?) — MLflow-style decorator. Import and use at definition time.
  *
- *   const { trace, SpanType } = require('@theforge/sdk');
+ *   const { trace, SpanType } = require('@forgeagent/sdk');
  *
  *   const executeTool = trace(async function executeTool(name, params) { ... }, {
  *     spanType: SpanType.TOOL
@@ -223,6 +344,84 @@ const LLM_URL_PATTERNS = [
   /\/v1\/chat\/completions/, // generic OpenAI-compatible endpoints
 ];
 
+const TRACE_ID_RESPONSE_HEADER = "x-theforge-trace-id";
+const TOOL_CALLS_RESPONSE_HEADER = "x-theforge-tool-calls";
+const TRACE_LINK_DEBUG = process.env.THEFORGE_DEBUG_TRACE_LINK === "1";
+
+function normalizeObservedToolCall(tool, parameters) {
+  if (parameters && typeof parameters === "object" && !Array.isArray(parameters)) {
+    return { tool: tool || "unknown", parameters };
+  }
+  if (parameters === undefined || parameters === null || parameters === "") {
+    return { tool: tool || "unknown", parameters: {} };
+  }
+  return { tool: tool || "unknown", parameters: { input: parameters } };
+}
+
+function parseSpanInputToParams(input) {
+  if (!input) return {};
+  try {
+    const parsed = typeof input === "string" ? JSON.parse(input) : input;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    if (parsed !== undefined && parsed !== null && parsed !== "") return { input: parsed };
+  } catch {}
+  return {};
+}
+
+function collectToolCallsFromSpans(spans = []) {
+  const toolCalls = [];
+  const seen = new Set();
+
+  function pushToolCall(tool, parameters) {
+    const normalized = normalizeObservedToolCall(tool, parameters);
+    const key = `${normalized.tool}:${JSON.stringify(normalized.parameters)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    toolCalls.push(normalized);
+  }
+
+  for (const span of spans) {
+    if (span?.type === "tool") {
+      pushToolCall(span.name, parseSpanInputToParams(span.input));
+    }
+
+    const requested = Array.isArray(span?.metadata?.tool_calls) ? span.metadata.tool_calls : [];
+    for (const tc of requested) {
+      pushToolCall(tc?.tool, tc?.parameters);
+    }
+  }
+
+  return toolCalls;
+}
+
+function encodeToolCallsHeader(toolCalls) {
+  try {
+    return encodeURIComponent(JSON.stringify(toolCalls));
+  } catch {
+    return "";
+  }
+}
+
+function decodeToolCallsHeader(value) {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(decodeURIComponent(value));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((tc) => normalizeObservedToolCall(tc?.tool, tc?.parameters));
+  } catch {
+    return [];
+  }
+}
+
+function traceLinkDebugLog(message, details = {}) {
+  if (!TRACE_LINK_DEBUG) return;
+  try {
+    console.log(`[theforge][trace-link] ${message} ${JSON.stringify(details)}`);
+  } catch {
+    console.log(`[theforge][trace-link] ${message}`);
+  }
+}
+
 /**
  * @param {object} config
  * @param {string} config.name - Agent name
@@ -280,6 +479,9 @@ function configure(config) {
   const auth = config.auth || { type: "none" };
   const bridgePort = config.bridgePort || 4000;
 
+  // --- Set up fetch interception for bridge mode ---
+  _ensureFetchPatched();
+
   // Build the manifest
   const manifest = {
     sdk_version: "1.0.0",
@@ -326,7 +528,6 @@ function configure(config) {
     }
 
     const agentUrl = config.url.replace(/\/$/, "") + chat.endpoint;
-
     const resp = await fetch(agentUrl, {
       method: chat.method,
       headers: {
@@ -341,19 +542,33 @@ function configure(config) {
       throw new Error(`Agent returned ${resp.status}: ${errText}`);
     }
 
+    const traceId = resp.headers.get(TRACE_ID_RESPONSE_HEADER) || "";
+    const observedToolCalls = decodeToolCallsHeader(resp.headers.get(TOOL_CALLS_RESPONSE_HEADER));
     const data = await resp.json();
 
     // Normalize response to standard format
     const text = data[chat.responseTextField] || "";
+    const rawToolCalls = Array.isArray(data[chat.toolCallsField]) ? data[chat.toolCallsField] : [];
+    const responseToolCalls = rawToolCalls.map((tc) =>
+      normalizeObservedToolCall(
+        tc?.[chat.toolNameField] || tc?.name || tc?.tool,
+        tc?.[chat.toolParamsField] || tc?.parameters || tc?.args,
+      ),
+    );
+    const toolCalls = responseToolCalls.length > 0 ? responseToolCalls : observedToolCalls;
+    traceLinkDebugLog("configure.proxy_chat", {
+      trace_id: traceId || null,
+      response_tool_calls: responseToolCalls.length,
+      observed_tool_calls: observedToolCalls.length,
+      selected_source: responseToolCalls.length > 0 ? "response_body" : "observe_header",
+      selected_tool_calls: toolCalls.length,
+    });
 
-    // Normalize tool calls
-    const rawToolCalls = data[chat.toolCallsField] || [];
-    const toolCalls = rawToolCalls.map((tc) => ({
-      tool: tc[chat.toolNameField] || tc.name || tc.tool || "unknown",
-      parameters: tc[chat.toolParamsField] || tc.parameters || tc.args || {},
-    }));
-
-    return { text, tool_calls: toolCalls };
+    return {
+      text,
+      tool_calls: toolCalls,
+      ...(traceId ? { trace_id: traceId } : {}),
+    };
   }
 
   // --- Start the bridge HTTP server ---
@@ -445,18 +660,18 @@ function configure(config) {
 // Works with any Node.js framework: Express, Koa, Fastify, Hono, or raw http.Server.
 //
 // Usage (Express / Koa / Hono):
-//   const { observe } = require('@theforge/sdk');
+//   const { observe } = require('@forgeagent/sdk');
 //   observe({ name: "My Agent", app, chatEndpoint: "/chat", platformUrl: "...", apiKey: "af_..." });
 //   app.listen(3000);
 //
 // Usage (Fastify):
-//   const { observe } = require('@theforge/sdk');
+//   const { observe } = require('@forgeagent/sdk');
 //   observe({ name: "My Agent", app: fastify, chatEndpoint: "/chat", platformUrl: "...", apiKey: "af_..." });
 //   fastify.listen({ port: 3000 });
 //
 // Usage (raw http.Server):
 //   const server = http.createServer(handler);
-//   const { observe } = require('@theforge/sdk');
+//   const { observe } = require('@forgeagent/sdk');
 //   observe({ name: "My Agent", server, chatEndpoint: "/chat", platformUrl: "...", apiKey: "af_..." });
 //   server.listen(3000);
 //
@@ -552,6 +767,7 @@ function observe(config) {
 
     const startTime = Date.now();
     const traceId = generateId();
+    const ctx = { traceId, spans: [], tokensIn: 0, tokensOut: 0, systemPrompt: "", spanStack: [] };
 
     // Capture request body
     const inputBody = captureInput ? JSON.stringify(req.body || {}) : "";
@@ -572,6 +788,19 @@ function observe(config) {
 
       const latencyMs = Date.now() - startTime;
       const status = res.statusCode >= 400 ? "error" : "success";
+      const observedToolCalls = collectToolCallsFromSpans(ctx.spans);
+
+      if (!res.headersSent) {
+        res.setHeader(TRACE_ID_RESPONSE_HEADER, traceId);
+        if (observedToolCalls.length > 0) {
+          res.setHeader(TOOL_CALLS_RESPONSE_HEADER, encodeToolCallsHeader(observedToolCalls));
+        }
+      }
+      traceLinkDebugLog("observe.attach_response_headers", {
+        trace_id: traceId,
+        observed_tool_calls: observedToolCalls.length,
+        tool_names: observedToolCalls.slice(0, 5).map((tc) => tc.tool),
+      });
 
       pushTrace({
         trace_id: traceId,
@@ -580,12 +809,12 @@ function observe(config) {
         input: inputBody,
         output: outputBody,
         latency_ms: latencyMs,
-        tokens_in: 0,
-        tokens_out: 0,
+        tokens_in: ctx.tokensIn || 0,
+        tokens_out: ctx.tokensOut || 0,
         cost: 0,
         status,
         error: status === "error" ? outputBody.slice(0, 500) : "",
-        spans: [],
+        spans: ctx.spans,
         metadata: {
           method: req.method,
           path: req.path,
@@ -611,7 +840,7 @@ function observe(config) {
       captureResponse("");
     });
 
-    next();
+    _traceCtx.run(ctx, () => next());
   }
 
   // --- Auto-instrument fetch: intercept all LLM API calls ---
@@ -777,6 +1006,14 @@ function observe(config) {
 
         const realTokensIn = ctx.tokensIn || Math.ceil((inputBody || "").length / 4);
         const realTokensOut = ctx.tokensOut || Math.ceil((outputBody || "").length / 4);
+        const observedToolCalls = collectToolCallsFromSpans(ctx.spans);
+
+        if (!res.headersSent) {
+          res.setHeader(TRACE_ID_RESPONSE_HEADER, traceId);
+          if (observedToolCalls.length > 0) {
+            res.setHeader(TOOL_CALLS_RESPONSE_HEADER, encodeToolCallsHeader(observedToolCalls));
+          }
+        }
 
         pushTrace({
           trace_id: traceId,
@@ -904,7 +1141,7 @@ function observe(config) {
  *
  * Must call observe() first so platformUrl and apiKey are set.
  *
- *   const { getPrompt } = require('@theforge/sdk');
+ *   const { getPrompt } = require('@forgeagent/sdk');
  *   // after observe() has been called:
  *   const prompt = await getPrompt("my-agent-prompt", { user_name: "Alice" });
  */
