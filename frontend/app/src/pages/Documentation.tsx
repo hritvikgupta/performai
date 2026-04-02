@@ -14,11 +14,7 @@ import {
   ExternalLink,
   Server,
   Layers,
-  PlayCircle,
-  Search,
-  MessageSquare,
-  Sun,
-  Cpu
+  PlayCircle
 } from 'lucide-react';
 
 type DocSection = {
@@ -104,34 +100,20 @@ const CodeBlock = ({ code, language = 'javascript', title }: CodeBlockProps) => 
     setTimeout(() => setCopied(false), 2000);
   };
 
+  // Calculate adaptive height based on number of lines (min 60px for single line, max 400px)
   const lineCount = code.split('\n').length;
   const adaptiveHeight = Math.min(Math.max(lineCount * 24 + 32, 60), 400);
 
   return (
-    <div className="my-6 rounded-xl overflow-hidden border border-gray-200 bg-white shadow-sm">
+    <div className="my-6 rounded-xl overflow-hidden border border-[#0a0a0a]">
       {title && (
-        <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
-            <div className="w-2.5 h-2.5 rounded-full bg-yellow-400" />
-            <div className="w-2.5 h-2.5 rounded-full bg-green-400" />
-            <span className="text-[11px] font-medium text-gray-500 ml-2 font-mono uppercase tracking-wider">{title}</span>
-          </div>
+        <div className="px-4 py-2.5 bg-[#2a2a2a] border-b border-[#0a0a0a] flex items-center justify-between">
+          <span className="text-xs font-mono text-gray-200">{title}</span>
           <button
             onClick={handleCopy}
-            className="flex items-center gap-1.5 px-2 py-1 hover:bg-gray-200 rounded transition-colors text-[11px] font-medium text-gray-600"
+            className="p-1.5 hover:bg-[#1E1E1E] rounded-lg transition-colors"
           >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-green-600" />
-                <span>COPIED</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>COPY</span>
-              </>
-            )}
+            {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4 text-gray-200" />}
           </button>
         </div>
       )}
@@ -156,35 +138,33 @@ const CodeBlock = ({ code, language = 'javascript', title }: CodeBlockProps) => 
 };
 
 const FeatureCard = ({ icon: Icon, title, description }: { icon: any; title: string; description: string }) => (
-  <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-    <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center mb-4 text-blue-600">
-      <Icon className="w-5 h-5" />
+  <div className="bg-[#2a2a2a] p-5 rounded-xl border border-[#0a0a0a]">
+    <div className="w-10 h-10 rounded-xl bg-black border border-[#0a0a0a] flex items-center justify-center mb-4">
+      <Icon className="w-5 h-5 text-white" />
     </div>
-    <h3 className="font-heading text-lg font-semibold mb-2 text-[#0a0a0a]">{title}</h3>
-    <p className="text-sm text-gray-600 leading-relaxed">{description}</p>
+    <h3 className="font-heading text-lg font-semibold mb-2 text-white">{title}</h3>
+    <p className="text-sm text-gray-200 leading-relaxed">{description}</p>
   </div>
 );
 
 const Table = ({ headers, rows }: { headers: string[]; rows: string[][] }) => (
-  <div className="my-6 overflow-hidden rounded-xl border border-gray-100 shadow-sm bg-white">
+  <div className="my-6 overflow-hidden rounded-xl border border-[#0a0a0a]">
     <table className="w-full">
       <thead>
-        <tr className="bg-gray-50/50">
+        <tr className="bg-[#2a2a2a]">
           {headers.map((header, i) => (
-            <th key={i} className="px-6 py-4 text-left text-[11px] font-bold text-gray-400 uppercase tracking-widest border-b border-gray-100">
+            <th key={i} className="px-4 py-3 text-left text-xs font-semibold text-gray-200 uppercase tracking-wider">
               {header}
             </th>
           ))}
         </tr>
       </thead>
-      <tbody className="divide-y divide-gray-50">
+      <tbody className="divide-y divide-[#0a0a0a]">
         {rows.map((row, i) => (
-          <tr key={i} className="hover:bg-gray-50/30 transition-colors">
+          <tr key={i} className="hover:bg-[#2a2a2a]/50 transition-colors">
             {row.map((cell, j) => (
-              <td key={j} className="px-6 py-4 text-sm text-gray-800">
-                {cell.includes('()') || cell.includes('/') || cell.includes('.') ? (
-                   <code className="px-1.5 py-0.5 bg-gray-100 text-blue-600 rounded text-xs font-mono">{cell}</code>
-                ) : cell}
+              <td key={j} className="px-4 py-3 text-sm text-white">
+                <code className="px-2 py-1 bg-black rounded text-xs font-mono">{cell}</code>
               </td>
             ))}
           </tr>
@@ -195,19 +175,13 @@ const Table = ({ headers, rows }: { headers: string[]; rows: string[][] }) => (
 );
 
 const InfoBox = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <div className="my-8 p-6 rounded-xl bg-blue-50/30 border-l-4 border-blue-500 shadow-sm">
-    <div className="flex items-start gap-4">
-      <div className="p-1.5 bg-blue-100 rounded-lg text-blue-600 mt-1">
-        <Zap className="w-4 h-4 fill-current" />
-      </div>
-      <div>
-        <h4 className="font-bold text-[#0a0a0a] mb-2 uppercase tracking-wide text-xs">
-          {title}
-        </h4>
-        <div className="text-sm text-gray-600 leading-relaxed font-medium">
-          {children}
-        </div>
-      </div>
+  <div className="my-6 p-5 rounded-xl bg-[#2a2a2a] border border-[#0a0a0a]">
+    <h4 className="font-semibold mb-2 flex items-center gap-2">
+      <Zap className="w-4 h-4 text-white" />
+      {title}
+    </h4>
+    <div className="text-sm text-gray-200 leading-relaxed">
+      {children}
     </div>
   </div>
 );
@@ -2027,7 +2001,6 @@ x-theforge-tool-calls: [{"tool":"search","parameters":{"q":"weather"}}]
 const Documentation = () => {
   const [activeSection, setActiveSection] = useState('introduction');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -2036,6 +2009,7 @@ const Documentation = () => {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
+
     mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeSection]);
 
@@ -2079,264 +2053,114 @@ const Documentation = () => {
     }
   };
 
-  // Group sections by category
-  const categories = [
-    {
-      title: 'GETTING STARTED',
-      sections: docSections.filter(s => s.id === 'introduction' || s.id === 'platform')
-    },
-    {
-      title: 'CLIENTS',
-      sections: docSections.filter(s => s.id === 'sdk-nodejs' || s.id === 'sdk-python')
-    },
-    {
-      title: 'REFERENCE',
-      sections: docSections.filter(s => s.id === 'api')
-    }
-  ];
-
   return (
-    <div className="flex flex-col h-screen bg-white text-[#0a0a0a] font-sans">
-      {/* Top Navigation Bar */}
-      <header className="h-14 border-b border-gray-100 flex items-center justify-between px-6 sticky top-0 bg-white/80 backdrop-blur-md z-50">
-        <div className="flex items-center gap-8">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-              <Cpu className="w-5 h-5 text-white" />
+    <div className="flex h-screen bg-black text-white">
+      <div className="grain-overlay" />
+
+      {/* Mobile menu button */}
+      <button
+        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        className="lg:hidden fixed top-4 right-4 z-50 p-2 rounded-lg bg-[#2a2a2a] border border-[#0a0a0a]"
+      >
+        {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+      </button>
+
+      {/* Sidebar */}
+      <aside className={`
+        fixed lg:sticky top-0 left-0 h-screen w-72 
+        bg-[#2a2a2a] border-r border-[#0a0a0a]
+        overflow-y-auto visible-scroll
+        transition-transform duration-300 z-40
+        ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+      `}>
+        <div className="p-6">
+          <div className="flex items-center gap-3 mb-6">
+            <img src="/whiteicons/icons8-curly-brackets-48.png" alt="Perform AI" className="w-8 h-8 bg-transparent" style={{ background: 'none' }} />
+            <div>
+              <h1 className="font-heading text-xl font-bold">Perform AI</h1>
+              <p className="text-xs text-gray-400">Documentation</p>
             </div>
-            <span className="font-heading text-lg font-bold tracking-tight">Perform AI</span>
           </div>
-          
-          <nav className="hidden md:flex items-center gap-6">
-            <button className="text-sm font-medium text-blue-600 border-b-2 border-blue-600 pb-4 mt-4">Documentation</button>
-            <button className="text-sm font-medium text-gray-500 hover:text-black transition-colors">API Reference</button>
-            <button className="text-sm font-medium text-gray-500 hover:text-black transition-colors">Changelog</button>
+
+          <nav className="space-y-1">
+            {docSections.map((section) => {
+              const Icon = section.icon;
+              const isActive = activeSection === section.id ||
+                section.subsections?.some(s => s.id === activeSection);
+
+              return (
+                <div key={section.id}>
+                  <button
+                    onClick={() => {
+                      setActiveSection(section.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${isActive
+                        ? 'bg-black text-white'
+                        : 'text-gray-200 hover:bg-black/50'
+                      }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span className="font-medium">{section.title}</span>
+                    {section.subsections && (
+                      <ChevronRight className={`w-4 h-4 ml-auto transition-transform ${isActive ? 'rotate-90' : ''
+                        }`} />
+                    )}
+                  </button>
+
+                  {section.subsections && isActive && (
+                    <div className="ml-4 mt-1 space-y-0.5">
+                      {section.subsections.map((sub) => (
+                        <button
+                          key={sub.id}
+                          onClick={() => {
+                            setActiveSection(sub.id);
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${activeSection === sub.id
+                              ? 'bg-black text-white'
+                              : 'text-gray-200 hover:bg-black/30'
+                            }`}
+                        >
+                          {sub.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </nav>
         </div>
+      </aside>
 
-        <div className="flex items-center gap-4">
-          <div className="relative group hidden sm:block">
-            <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
-              <Search className="w-4 h-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-            </div>
-            <input 
-              type="text" 
-              placeholder="Search..."
-              className="w-64 bg-gray-100/50 border border-transparent focus:border-blue-500 focus:bg-white rounded-lg py-1.5 pl-10 pr-12 text-sm transition-all focus:ring-4 focus:ring-blue-500/10 placeholder:text-gray-500"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none">
-              <span className="text-[10px] font-bold text-gray-400 bg-white border border-gray-200 px-1.5 py-0.5 rounded shadow-sm">⌘K</span>
-            </div>
-          </div>
-
-          <button className="flex items-center gap-2 bg-white border border-gray-200 hover:border-gray-300 rounded-lg px-3 py-1.5 transition-all shadow-sm">
-            <Zap className="w-4 h-4 text-orange-500 fill-current" />
-            <span className="text-sm font-medium">Ask AI</span>
-          </button>
-
-          <div className="h-6 w-px bg-gray-200 mx-1" />
-
-          <button className="text-sm font-medium text-gray-600 hover:text-black transition-colors">Log In</button>
-          <button className="bg-black text-white text-sm font-medium px-4 py-1.5 rounded-lg hover:bg-gray-800 transition-colors flex items-center gap-2 shadow-lg shadow-black/5">
-            API Dashboard
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <button className="p-2 text-gray-500 hover:text-black transition-colors">
-            <Sun className="w-4 h-4" />
-          </button>
+      {/* Main content */}
+      <main ref={mainRef} className="flex-1 overflow-y-auto visible-scroll">
+        <div className="max-w-5xl mx-auto px-8 py-12">
+          {renderContent()}
         </div>
-      </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Sidebar Navigation */}
-        <aside className={`
-          fixed lg:sticky top-14 left-0 h-[calc(100vh-3.5rem)] w-64 
-          bg-white border-r border-gray-100
-          overflow-y-auto visible-scroll
-          transition-transform duration-300 z-40
-          ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-        `}>
-          <div className="py-8 px-6">
-            <nav className="space-y-8">
-              {categories.map((cat) => (
-                <div key={cat.title}>
-                  <h3 className="text-[11px] font-bold text-gray-400 tracking-[0.2em] mb-4 uppercase">{cat.title}</h3>
-                  <div className="space-y-1">
-                    {cat.sections.map((section) => {
-                      const isActive = activeSection === section.id || section.subsections?.some(s => s.id === activeSection);
-                      return (
-                        <div key={section.id}>
-                          <button
-                            onClick={() => setActiveSection(section.id)}
-                            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-all group ${
-                              isActive ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'
-                            }`}
-                          >
-                            <span className="flex-1 text-left">{section.title}</span>
-                            {section.subsections && (
-                              <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isActive ? 'rotate-90 text-blue-500' : 'text-gray-300'}`} />
-                            )}
-                          </button>
-
-                          {section.subsections && isActive && (
-                            <div className="ml-3 mt-1 border-l border-gray-100 flex flex-col">
-                              {section.subsections.map((sub) => (
-                                <button
-                                  key={sub.id}
-                                  onClick={() => setActiveSection(sub.id)}
-                                  className={`pl-5 pr-3 py-1.5 text-left text-sm transition-colors border-l-2 -ml-[1px] ${
-                                    activeSection === sub.id 
-                                      ? 'border-blue-600 text-blue-600 font-medium' 
-                                      : 'border-transparent text-gray-500 hover:text-black'
-                                  }`}
-                                >
-                                  {sub.title}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </nav>
-          </div>
-        </aside>
-
-        {/* Main Content Area */}
-        <main ref={mainRef} className="flex-1 overflow-y-auto visible-scroll bg-white">
-          <div className="max-w-screen-xl mx-auto flex gap-12 px-12 py-12">
-            
-            {/* Content Column */}
-            <div className="flex-1 min-w-0">
-               <div className="flex items-center gap-2 text-xs font-medium text-blue-600 mb-6 uppercase tracking-widest">
-                  <span>Documentation</span>
-                  <ChevronRight className="w-3 h-3 text-gray-300" />
-                  <span className="text-gray-400">{activeSection.replace('-', ' ').toUpperCase()}</span>
-               </div>
-
-              <div className="relative group mb-12">
-                <div className="flex items-center justify-between mb-2">
-                   <h1 className="text-5xl font-heading font-black text-[#0a0a0a] tracking-tight mb-4 capitalize">
-                    {docSections.find(s => s.id === activeSection || s.subsections?.some(sub => sub.id === activeSection))?.title || activeSection}
-                  </h1>
-                  <div className="flex items-center gap-2">
-                    <button className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors shadow-sm">
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy page
-                    </button>
-                    <button className="px-2 py-1.5 border border-gray-200 rounded-lg text-gray-400 hover:text-black">
-                      <ChevronRight className="w-4 h-4 rotate-90" />
-                    </button>
-                  </div>
-                </div>
-                
-                <p className="text-xl text-gray-600 leading-relaxed font-medium">
-                  Professional infrastructure for building, testing, and monitoring state-of-the-art AI agents at scale.
-                </p>
-
-                <div className="h-px bg-gray-100 my-10" />
-
-                <div className="bg-blue-600/5 border border-blue-100 rounded-2xl p-8 mb-12 relative overflow-hidden group">
-                   <div className="absolute top-0 right-0 p-4 opacity-10">
-                      <Cpu className="w-32 h-32 text-blue-600" />
-                   </div>
-                   <div className="relative z-10">
-                      <h4 className="text-blue-600 font-bold text-sm mb-2 uppercase tracking-[0.2em]">Just want working code?</h4>
-                      <p className="text-gray-700 text-lg mb-6 leading-relaxed">
-                        Skip the reading. Use our <strong>Dashboard Onboarding</strong> to generate a perfect integration prompt for your coding agent in under one minute.
-                      </p>
-                      <button className="bg-blue-600 text-white font-bold py-2 px-6 rounded-xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 flex items-center gap-2">
-                        Open Dashboard
-                        <ExternalLink className="w-4 h-4" />
-                      </button>
-                   </div>
-                </div>
-              </div>
-
-              <div className="content-pannel prose prose-slate max-w-none prose-headings:font-heading prose-headings:font-black prose-headings:tracking-tight prose-a:text-blue-600 prose-code:text-blue-600 prose-pre:bg-gray-900 shadow-[0_0_0_1px_rgba(0,0,0,0.05)] p-10 rounded-3xl bg-white/50">
-                {renderContent()}
-              </div>
-
-              {/* Ask a question bar like in screenshot */}
-              <div className="mt-20 p-8 bg-gray-50 rounded-3xl border border-gray-200 flex items-center gap-4 group">
-                 <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-gray-400">
-                    <MessageSquare className="w-5 h-5" />
-                 </div>
-                 <input 
-                    type="text" 
-                    placeholder="Ask a question..." 
-                    className="flex-1 bg-transparent border-none focus:ring-0 text-lg font-medium placeholder:text-gray-400"
-                 />
-                 <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-gray-400 bg-white border border-gray-200 px-1.5 py-0.5 rounded shadow-sm">⌘I</span>
-                    <button className="w-10 h-10 bg-blue-600 rounded-xl shadow-lg shadow-blue-600/20 flex items-center justify-center text-white">
-                       <ChevronRight className="w-5 h-5 -rotate-90" />
-                    </button>
-                 </div>
-              </div>
-
-              {/* Footer */}
-              <footer className="mt-32 pt-12 border-t border-gray-100 pb-12 opacity-50 hover:opacity-100 transition-opacity">
-                <div className="flex flex-col md:flex-row items-center justify-between gap-6 text-sm text-gray-500">
-                  <div className="flex items-center gap-4 font-medium uppercase tracking-widest text-[10px]">
-                    <a href="#" className="hover:text-blue-600 transition-colors">Privacy Policy</a>
-                    <a href="#" className="hover:text-blue-600 transition-colors">Terms of Service</a>
-                    <a href="#" className="hover:text-blue-600 transition-colors">Security</a>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                    System Status: All Systems Operational
-                  </div>
-                  <p>© 2024 Perform AI. All rights reserved.</p>
-                </div>
-              </footer>
+        {/* Footer */}
+        <div className="border-t border-[#0a0a0a] mt-12 py-8">
+          <div className="max-w-5xl mx-auto px-8 flex items-center justify-between text-sm text-gray-200">
+            <p>© 2024 The Forge. AI Agent Testing Platform.</p>
+            <div className="flex items-center gap-4">
+              <a href="/dashboard" className="hover:text-white transition-colors flex items-center gap-1">
+                <ExternalLink className="w-3.5 h-3.5" />
+                Dashboard
+              </a>
             </div>
-
-            {/* Right Sidebar - On this page TOC */}
-            <aside className="hidden xl:block w-56 sticky top-20 self-start h-fit">
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2 text-gray-400 mb-6 font-bold uppercase tracking-widest text-[11px]">
-                  <Layers className="w-4 h-4" />
-                  On this page
-                </div>
-                <div className="space-y-4 border-l border-gray-100 pl-4">
-                   <a href="#introduction" className="block text-sm text-blue-600 font-bold border-l-2 border-blue-600 -ml-[17px] pl-4 transition-all">Welcome</a>
-                   <a href="#features" className="block text-sm text-gray-500 hover:text-black transition-colors">Key Features</a>
-                   <a href="#quickstart" className="block text-sm text-gray-500 hover:text-black transition-colors">Quick Start</a>
-                   <a href="#bridge-mode" className="block text-sm text-gray-500 hover:text-black transition-colors">How it works</a>
-                   <a href="#py-api-reference" className="block text-sm text-gray-500 hover:text-black transition-colors">Next</a>
-                </div>
-                <div className="mt-12 bg-gray-50 rounded-2xl p-5 border border-gray-200/50">
-                   <h5 className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">Community</h5>
-                   <p className="text-xs text-gray-600 mb-4 leading-relaxed">Join 2,000+ developers building with Perform AI.</p>
-                   <button className="w-full bg-white border border-gray-200 py-2 rounded-lg text-xs font-bold hover:bg-gray-50 transition-colors shadow-sm">Join Discord</button>
-                </div>
-              </div>
-            </aside>
           </div>
-        </main>
+        </div>
+      </main>
 
-        {/* Mobile menu button overlay */}
-        <button
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="lg:hidden fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-blue-600 text-white shadow-2xl flex items-center justify-center transition-transform hover:scale-110 active:scale-95"
-        >
-          {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-        </button>
-
-        {/* Mobile overlay */}
-        {mobileMenuOpen && (
-          <div
-            className="lg:hidden fixed inset-0 bg-black/5 backdrop-blur-sm z-30"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-        )}
-      </div>
+      {/* Mobile overlay */}
+      {mobileMenuOpen && (
+        <div
+          className="lg:hidden fixed inset-0 bg-black/50 z-30"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
     </div>
   );
 };

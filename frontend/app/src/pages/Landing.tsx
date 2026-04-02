@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import HeroEvaluationPreview from '@/components/landing/HeroEvaluationPreview';
 import LandingSignalCharts from '@/components/landing/LandingSignalCharts';
+import StickyScrollSection from '@/sections/StickyScrollSection';
 import Footer from '@/sections/Footer';
 
 type LandingProps = {
@@ -411,6 +412,8 @@ const Landing = ({ onEnterApp, onLogin }: LandingProps) => {
 
           </div>
         </section>
+
+        <StickyScrollSection />
 
         <section className="grid gap-8 pt-2 lg:grid-cols-[0.95fr_1.05fr] lg:items-start lg:gap-10 lg:pt-4">
           <div className="space-y-4">
