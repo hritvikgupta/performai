@@ -117,6 +117,27 @@
   .shadow-card {
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
   }
+
+  /* Dark mode overrides for documentation */
+  .dark-mode .bg-dark-primary {
+    background-color: #0a0a0a;
+  }
+  
+  .dark-mode .bg-dark-secondary {
+    background-color: #1E1E1E;
+  }
+  
+  .dark-mode .border-subtle {
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  
+  .dark-mode .text-text-primary {
+    color: #ffffff !important;
+  }
+  
+  .dark-mode .text-text-secondary {
+    color: #e0e0e0 !important;
+  }
   
   .grain-overlay {
     position: fixed;

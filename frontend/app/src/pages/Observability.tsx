@@ -201,7 +201,9 @@ const Observability = () => {
   function parseTraceInput(raw: string): string {
     try {
       const parsed = JSON.parse(raw);
-      return parsed.message || parsed.input || parsed.query || parsed.prompt || raw;
+      const candidate = parsed.message || parsed.input || parsed.query || parsed.prompt || raw;
+      if (typeof candidate === 'string') return candidate;
+      return JSON.stringify(candidate, null, 2);
     } catch { return raw; }
   }
 
@@ -221,7 +223,8 @@ const Observability = () => {
     // Parse output
     try {
       const parsed = JSON.parse(trace.output);
-      const text = parsed.text || parsed.response || parsed.content || '';
+      let text = parsed.text || parsed.response || parsed.content || '';
+      if (typeof text !== 'string') text = JSON.stringify(text, null, 2);
       const toolCalls = parsed.tool_calls || [];
 
       // Tool calls
@@ -522,7 +525,7 @@ const Observability = () => {
                     {Object.keys(spanMeta).length > 0 && !spanMeta.system_prompt && (
                       <div>
                         <p className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-1.5">Metadata</p>
-                        <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 text-text-primary font-mono whitespace-pre-wrap leading-5 max-h-[100px] overflow-y-auto">
+                        <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 text-text-primary font-mono whitespace-pre-wrap break-all leading-5 max-h-[100px] overflow-y-auto">
                           {JSON.stringify(spanMeta, null, 2)}
                         </pre>
                       </div>
@@ -531,7 +534,7 @@ const Observability = () => {
                     {/* Input */}
                     <div>
                       <p className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-1.5">Input</p>
-                      <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 text-text-primary font-mono whitespace-pre-wrap leading-5 max-h-[200px] overflow-y-auto">
+                      <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 text-text-primary font-mono whitespace-pre-wrap break-all leading-5 max-h-[200px] overflow-y-auto">
                         {formattedInput || '(empty)'}
                       </pre>
                     </div>
@@ -539,7 +542,7 @@ const Observability = () => {
                     {/* Output */}
                     <div>
                       <p className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-1.5">Output</p>
-                      <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 text-text-primary font-mono whitespace-pre-wrap leading-5 max-h-[200px] overflow-y-auto">
+                      <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-3 text-text-primary font-mono whitespace-pre-wrap break-all leading-5 max-h-[200px] overflow-y-auto">
                         {formattedOutput || '(empty)'}
                       </pre>
                     </div>
@@ -548,7 +551,7 @@ const Observability = () => {
                     {span?.error && (
                       <div>
                         <p className="text-xs font-semibold text-error uppercase tracking-wider mb-1.5">Error</p>
-                        <pre className="text-xs bg-error/5 border border-error/20 rounded-lg p-3 text-error font-mono whitespace-pre-wrap leading-5">
+                        <pre className="text-xs bg-error/5 border border-error/20 rounded-lg p-3 text-error font-mono whitespace-pre-wrap break-all leading-5">
                           {span.error}
                         </pre>
                       </div>
@@ -568,20 +571,20 @@ const Observability = () => {
                 {systemPrompt && (
                   <div>
                     <p className="text-sm font-semibold text-text-primary mb-2">System Prompt</p>
-                    <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-4 text-text-primary font-mono whitespace-pre-wrap leading-5 max-h-[140px] overflow-y-auto">{systemPrompt}</pre>
+                    <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-4 text-text-primary font-mono whitespace-pre-wrap break-all leading-5 max-h-[140px] overflow-y-auto">{systemPrompt}</pre>
                   </div>
                 )}
 
                 {/* Input */}
                 <div>
                   <p className="text-sm font-semibold text-text-primary mb-2">Input</p>
-                  <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-4 text-text-primary font-mono whitespace-pre-wrap leading-5 max-h-[160px] overflow-y-auto">{inputJson}</pre>
+                  <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-4 text-text-primary font-mono whitespace-pre-wrap break-all leading-5 max-h-[160px] overflow-y-auto">{inputJson}</pre>
                 </div>
 
                 {/* Output */}
                 <div>
                   <p className="text-sm font-semibold text-text-primary mb-2">Output</p>
-                  <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-4 text-text-primary font-mono whitespace-pre-wrap leading-5 max-h-[160px] overflow-y-auto">{outputJson}</pre>
+                  <pre className="text-xs bg-dark-surface border border-subtle rounded-lg p-4 text-text-primary font-mono whitespace-pre-wrap break-all leading-5 max-h-[160px] overflow-y-auto">{outputJson}</pre>
                 </div>
               </div>
             </div>
@@ -1203,7 +1206,7 @@ prompt = await get_prompt("${selectedPrompt.slug}"${varsObj.replace(/:/g, '=').r
                               }} className="text-[10px] text-indigo-brand hover:underline font-medium">Set Active</button>
                             )}
                           </div>
-                          <pre className="text-xs bg-dark-surface rounded p-2 font-mono text-text-primary whitespace-pre-wrap leading-5 max-h-[120px] overflow-y-auto">{v.content}</pre>
+                          <pre className="text-xs bg-dark-surface rounded p-2 font-mono text-text-primary whitespace-pre-wrap break-all leading-5 max-h-[120px] overflow-y-auto">{v.content}</pre>
                         </div>
                       ))}
                     </div>

@@ -449,6 +449,9 @@ function traceLinkDebugLog(message, details = {}) {
  * @param {string} [config.auth.token] - Token value
  * @param {string} [config.auth.header] - Custom header name (default: Authorization)
  * @param {number} [config.bridgePort=4000] - Port for the bridge server
+ * @param {string} [config.inputType="text"] - Expected input modality (e.g., "text", "pdf", "image", "voice")
+ * @param {string} [config.outputFormat="text"] - Expected output modality (e.g., "text", "pdf", "image", "voice")
+ * @param {string} [config.agentType="generic"] - Type of agent (e.g., "customer_support", "data_extraction")
  */
 function configure(config) {
   // Validate required fields
@@ -493,6 +496,9 @@ function configure(config) {
     system_prompt: config.systemPrompt || null,
     tools,
     chat_endpoint: chat.endpoint,
+    input_type: config.inputType || "text",
+    output_format: config.outputFormat || "text",
+    agent_type: config.agentType || "generic",
     request_format: {
       message_field: chat.messageField,
       context_field: chat.contextField,
@@ -1174,5 +1180,7 @@ module.exports = {
   withSpan,
   getActiveSpan,
   getPrompt,
+  fileToBase64: evalSdk.fileToBase64,
+  evaluate: evalSdk.evaluate,
   ...evalSdk,
 };

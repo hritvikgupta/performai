@@ -69,6 +69,9 @@ type AgentManifest struct {
 	SystemPrompt   string                 `json:"system_prompt"`
 	Tools          []AgentTool            `json:"tools"`
 	ChatEndpoint   string                 `json:"chat_endpoint"`
+	InputType      string                 `json:"input_type"`
+	OutputFormat   string                 `json:"output_format"`
+	AgentType      string                 `json:"agent_type"`
 	RequestFormat  map[string]interface{} `json:"request_format"`
 	ResponseFormat map[string]interface{} `json:"response_format"`
 	Routes         []AgentRoute           `json:"routes"`
@@ -445,7 +448,7 @@ type EvalDataset struct {
 }
 
 type EvalTestCase struct {
-	Input          string `json:"input"`
+	Input          interface{} `json:"input"`
 	ExpectedOutput string `json:"expected_output,omitempty"`
 	Context        string `json:"context,omitempty"`
 }
@@ -466,7 +469,7 @@ type EvalRun struct {
 }
 
 type EvalResult struct {
-	Input          string                    `json:"input"`
+	Input          interface{}               `json:"input"`
 	Output         string                    `json:"output"`
 	ExpectedOutput string                    `json:"expected_output,omitempty"`
 	TokensIn       int                       `json:"tokens_in"`

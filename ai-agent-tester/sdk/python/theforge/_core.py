@@ -1741,6 +1741,9 @@ def configure(
     tools: Optional[list[dict]] = None,
     auth: Optional[dict] = None,
     bridge_port: int = 4000,
+    input_type: str = "text",
+    output_format: str = "text",
+    agent_type: str = "generic",
 ) -> None:
     """Start a bridge server between the Go test runner and the user's agent.
 
@@ -1807,6 +1810,9 @@ def configure(
         "system_prompt": system_prompt,
         "tools": normalized_tools,
         "chat_endpoint": chat_endpoint,
+        "input_type": input_type,
+        "output_format": output_format,
+        "agent_type": agent_type,
         "request_format": {
             "message_field": message_field,
             "context_field": context_field,

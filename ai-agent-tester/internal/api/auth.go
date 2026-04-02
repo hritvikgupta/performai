@@ -58,6 +58,13 @@ func (s *Server) AuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		if strings.HasPrefix(parts[1], "af_") {
+			// Bypass JWT auth for local SDK api keys
+			ctx := context.WithValue(r.Context(), userIDKey, "sdk-user")
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
+
 		token, err := jwt.Parse(parts[1], func(t *jwt.Token) (interface{}, error) {
 			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 				return nil, fmt.Errorf("unexpected signing method")

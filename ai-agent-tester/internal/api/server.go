@@ -5,14 +5,19 @@ import (
 	"ai-agent-tester/pkg/agent"
 	"ai-agent-tester/pkg/evaluator"
 	"ai-agent-tester/pkg/types"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -1116,6 +1121,8 @@ func (s *Server) runEvalDataset(w http.ResponseWriter, r *http.Request) {
 		ResponseTextField string            `json:"response_text_field"`
 		TimeoutSec        int               `json:"timeout_sec"`
 		Headers           map[string]string `json:"headers"`
+		DeliveryMode      string            `json:"delivery_mode"` // "json", "multipart", or "local_sync"
+		SyncDirectory     string            `json:"sync_directory"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1192,7 +1199,7 @@ func (s *Server) runEvalDataset(w http.ResponseWriter, r *http.Request) {
 
 		// Call the agent
 		start := time.Now()
-		agentResp, err := callAgent(agentURL, tc.Input, req.Endpoint, req.Method, req.MessageField, req.ResponseTextField, req.TimeoutSec, req.Headers)
+		agentResp, err := callAgent(agentURL, tc.Input, req.Endpoint, req.Method, req.MessageField, req.ResponseTextField, req.TimeoutSec, req.Headers, req.DeliveryMode, req.SyncDirectory)
 		result.LatencyMs = time.Since(start).Milliseconds()
 
 		if err != nil {
@@ -1249,13 +1256,15 @@ func (s *Server) runEvalDataset(w http.ResponseWriter, r *http.Request) {
 
 func callAgent(
 	agentURL string,
-	input string,
+	input interface{},
 	endpoint string,
 	method string,
 	messageField string,
 	responseTextField string,
 	timeoutSec int,
 	headers map[string]string,
+	deliveryMode string,
+	syncDirectory string,
 ) (string, error) {
 	if endpoint == "" {
 		endpoint = "/chat"
@@ -1278,10 +1287,138 @@ func callAgent(
 		timeoutSec = 120
 	}
 
-	body, _ := json.Marshal(map[string]interface{}{messageField: input})
+	var reqBody io.Reader
+	var contentType string
+
+	// Helper to extract base64 from a data URI
+	extractB64 := func(dataURI string) (string, string) {
+		comma := strings.Index(dataURI, ",")
+		if comma == -1 {
+			return "", ""
+		}
+		ext := "file"
+		header := dataURI[:comma]
+		if strings.Contains(header, "pdf") {
+			ext = "pdf"
+		} else if strings.Contains(header, "png") {
+			ext = "png"
+		} else if strings.Contains(header, "jpeg") {
+			ext = "jpeg"
+		} else if strings.Contains(header, "csv") {
+			ext = "csv"
+		}
+		return dataURI[comma+1:], ext
+	}
+
+	if deliveryMode == "multipart" {
+		bodyBuffer := &bytes.Buffer{}
+		writer := multipart.NewWriter(bodyBuffer)
+
+		if bodyMap, ok := input.(map[string]interface{}); ok {
+			for k, v := range bodyMap {
+				if s, isStr := v.(string); isStr && strings.HasPrefix(s, "data:") {
+					b64, ext := extractB64(s)
+					if b64 != "" {
+						dataBytes, err := base64.StdEncoding.DecodeString(b64)
+						if err == nil {
+							part, _ := writer.CreateFormFile(k, fmt.Sprintf("upload.%s", ext))
+							part.Write(dataBytes)
+							continue
+						}
+					}
+				}
+				
+				// Keep as normal field
+				strVal := ""
+				if s, isStr := v.(string); isStr {
+					strVal = s
+				} else {
+					b, _ := json.Marshal(v)
+					strVal = string(b)
+				}
+				writer.WriteField(k, strVal)
+			}
+		} else {
+			b, _ := json.Marshal(input)
+			writer.WriteField(messageField, string(b))
+		}
+
+		writer.Close()
+		reqBody = bodyBuffer
+		contentType = writer.FormDataContentType()
+
+	} else if deliveryMode == "local_sync" {
+		// Deep string replacement for local sync
+
+		// Very basic extraction of data URIs
+		var walkAndReplace func(v interface{}) interface{}
+		walkAndReplace = func(v interface{}) interface{} {
+			switch item := v.(type) {
+			case string:
+				if strings.HasPrefix(item, "data:") {
+					b64, ext := extractB64(item)
+					if b64 != "" {
+						dataBytes, err := base64.StdEncoding.DecodeString(b64)
+						if err == nil {
+							filename := fmt.Sprintf("upload_%d.%s", time.Now().UnixNano(), ext)
+							writePath := filename
+							if syncDirectory != "" {
+								writePath = filepath.Join(syncDirectory, filename)
+								os.MkdirAll(syncDirectory, 0755)
+							} else {
+								// Default to a data folder if none specified
+								os.MkdirAll(".testing/data", 0755)
+								writePath = filepath.Join(".testing/data", filename)
+							}
+							os.WriteFile(writePath, dataBytes, 0644)
+							return filename
+						}
+					}
+				}
+				return item
+			case map[string]interface{}:
+				newMap := make(map[string]interface{})
+				for k, v := range item {
+					newMap[k] = walkAndReplace(v)
+				}
+				return newMap
+			case []interface{}:
+				newArr := make([]interface{}, len(item))
+				for i, v := range item {
+					newArr[i] = walkAndReplace(v)
+				}
+				return newArr
+			}
+			return v
+		}
+
+		mutatedInput := walkAndReplace(input)
+		var finalBody interface{}
+		if _, isMap := mutatedInput.(map[string]interface{}); isMap {
+			finalBody = mutatedInput
+		} else {
+			finalBody = map[string]interface{}{messageField: mutatedInput}
+		}
+		bodyBytes, _ := json.Marshal(finalBody)
+		reqBody = strings.NewReader(string(bodyBytes))
+		contentType = "application/json"
+
+	} else {
+		// Default JSON execution
+		var finalBody interface{}
+		if _, isMap := input.(map[string]interface{}); isMap {
+			finalBody = input
+		} else {
+			finalBody = map[string]interface{}{messageField: input}
+		}
+		body, _ := json.Marshal(finalBody)
+		reqBody = strings.NewReader(string(body))
+		contentType = "application/json"
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, targetURL, strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, reqBody)
 	if err != nil {
 		return "", err
 	}
@@ -1293,8 +1430,8 @@ func callAgent(
 			hasContentType = true
 		}
 	}
-	if !hasContentType {
-		req.Header.Set("Content-Type", "application/json")
+	if !hasContentType && contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	resp, err := http.DefaultClient.Do(req)

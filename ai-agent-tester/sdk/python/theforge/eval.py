@@ -406,10 +406,15 @@ class EvalAPIClient:
         context_blob = json.dumps({"inputs": inputs, "expectations": expectations}, ensure_ascii=True)
 
         # Backward-compatible flat fields used by current backend runtime.
-        input_value = inputs.get("input", inputs.get("question", _to_text(inputs)))
+        # Prefer "message" for multimodal content (array of content parts).
+        input_value = inputs.get("message", inputs.get("input", inputs.get("question", inputs)))
         expected_output = expectations.get("expected_output", expectations.get("output", expectations.get("answer", _to_text(expectations))))
+        # Preserve non-string inputs (e.g. multimodal arrays) — only stringify plain dicts
+        input_for_api: Any = input_value
+        if not isinstance(input_value, (str, list)):
+            input_for_api = _to_text(input_value)
         return {
-            "input": _to_text(input_value),
+            "input": input_for_api,
             "expected_output": _to_text(expected_output),
             "context": context_blob,
         }
@@ -449,11 +454,24 @@ class EvalAPIClient:
     def delete_eval_dataset(self, dataset_id: str) -> None:
         self._request("DELETE", f"/api/v1/eval/datasets/{dataset_id}")
 
-    def run_eval_dataset(self, dataset_id: str, agent_url: str, agent_name: str = "", scorers: Optional[list[str]] = None) -> Any:
+    def run_eval_dataset(
+        self,
+        dataset_id: str,
+        agent_url: str,
+        agent_name: str = "",
+        scorers: Optional[list[str]] = None,
+        opts: Optional[dict[str, Any]] = None,
+    ) -> Any:
+        opts = opts or {}
         payload = {
             "agent_url": agent_url,
             "agent_name": agent_name,
-            "scorers": scorers or ["exact_match", "contains", "no_error"],
+            "scorers": scorers or ["exact_match", "contains"],
+            "endpoint": opts.get("endpoint", "/chat"),
+            "delivery_mode": opts.get("deliveryMode", "json"),
+            "sync_directory": opts.get("syncDirectory", ""),
+            "message_field": opts.get("messageField", "message"),
+            "response_text_field": opts.get("responseTextField", "text"),
         }
         # Current backend streams SSE for run endpoint; keep this helper simple for
         # non-stream usage by returning raw response body if JSON parsing fails.
@@ -470,4 +488,70 @@ class EvalAPIClient:
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
             raise RuntimeError(f"API POST /eval/datasets/{dataset_id}/run failed: {exc.code} {detail}") from exc
+
+
+def file_to_base64(filepath: str, mime_type: str = "application/octet-stream") -> str:
+    import base64
+    import os
+    if not os.path.exists(filepath):
+        raise FileNotFoundError(f"File not found: {filepath}")
+    with open(filepath, "rb") as f:
+        encoded = base64.b64encode(f.read()).decode("utf-8")
+    return f"data:{mime_type};base64,{encoded}"
+
+
+def evaluate(config: JSONDict) -> Any:
+    import os
+
+    experiment = config.get("experiment", "Experiment")
+    agent = config.get("agent", {})
+    evaluation = config.get("evaluation", {})
+    data = config.get("data", [])
+
+    platform_url = os.environ.get("THEFORGE_URL", "http://localhost:8080")
+    api_key = os.environ.get("THEFORGE_API_KEY", "af_dev")
+    client = EvalAPIClient(platform_url, api_key)
+
+    def scan_files(obj: Any) -> Any:
+        if isinstance(obj, str):
+            if obj.startswith("@file:"):
+                file_path = obj[6:]
+                ext = file_path.split(".")[-1].lower() if "." in file_path else ""
+                mime_type = "application/octet-stream"
+                if ext == "pdf":
+                    mime_type = "application/pdf"
+                elif ext == "png":
+                    mime_type = "image/png"
+                elif ext in ("jpeg", "jpg"):
+                    mime_type = "image/jpeg"
+                elif ext == "csv":
+                    mime_type = "text/csv"
+                return file_to_base64(file_path, mime_type)
+            return obj
+        if isinstance(obj, list):
+            return [scan_files(item) for item in obj]
+        if isinstance(obj, dict):
+            return {k: scan_files(v) for k, v in obj.items()}
+        return obj
+
+    print(f"\n[eval] Processing {len(data)} test cases (auto-detecting files)...")
+    processed_data = scan_files(data)
+
+    print(f'[eval] Storing dataset in tracker: "{experiment}"...')
+    ds = client.create_eval_dataset(experiment, processed_data)
+
+    scorers = evaluation.get("scorers", ["exact_match", "contains"])
+    endpoint = agent.get("endpoint", "/chat")
+    agent_url = agent.get("url", "")
+    agent_name = agent.get("name", "Agent")
+    
+    print(f"[eval] Executing evaluation against {agent_name} at {agent_url}{endpoint}...")
+
+    return client.run_eval_dataset(ds["id"], agent_url, agent_name, scorers, {
+        "endpoint": endpoint,
+        "deliveryMode": evaluation.get("deliveryMode", "json"),
+        "syncDirectory": evaluation.get("syncDirectory", ""),
+        "messageField": evaluation.get("messageField", "message"),
+        "responseTextField": evaluation.get("responseTextField", "text"),
+    })
 

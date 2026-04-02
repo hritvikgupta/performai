@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { loginUser, registerUser } from '@/api/client';
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, UserCircle2 } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mail, UserCircle2 } from 'lucide-react';
 
 const Login = () => {
   const [isRegister, setIsRegister] = useState(false);
@@ -50,9 +50,7 @@ const Login = () => {
       <div className="mx-auto flex min-h-screen w-full max-w-7xl items-center justify-center px-4 py-8">
         <div className="w-full max-w-[500px] rounded-[20px] border border-subtle bg-white px-7 py-7 shadow-[0_14px_34px_rgba(15,23,42,0.08)]">
           <div className="text-center">
-            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-subtle bg-white shadow-sm">
-              <KeyRound className="h-5 w-5 text-[#f09131]" />
-            </div>
+            <img src="/blackicons/icons8-curly-brackets-48.png" alt="Perform AI" className="mx-auto h-12 w-12 bg-transparent" style={{ background: 'none' }} />
             <h1 className="mt-4 font-heading text-[1.85rem] font-semibold tracking-[-0.03em] text-text-primary">Perform AI</h1>
             <p className="mt-1.5 text-[1rem] font-medium text-text-secondary">
               Sign in or create an account

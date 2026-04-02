@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(o-mega.ai)",
+      "WebFetch(galileo.ai)",
+      "WebFetch(www.swebench.com)",
+      "WebFetch(huggingface.co)"
+    ]
+  },
+  "$version": 3
+}

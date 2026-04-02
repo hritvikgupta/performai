@@ -6,7 +6,7 @@ const {
   observe,
   runEvalDataset,
   callAgentHttp,
-} = require("@forgeagent/sdk");
+} = require("../ai-agent-tester/sdk/node/index.js");
 
 const app = express();
 app.use(express.json());
@@ -535,7 +535,7 @@ observe({
   app,
   chatEndpoint: "/chat",
   platformUrl: process.env.THEFORGE_URL || "http://localhost:8080",
-  apiKey: process.env.THEFORGE_API_KEY || "af_e61495a6f546c595e61c1f20ecdb5369a3c0bee732921fb4c2ce88d7cde0cf50",
+  apiKey: process.env.THEFORGE_API_KEY || "af_1cfce02a8e04578a850b260fcc6e4204a3f1821c2311acac65b15b497de8457e",
 });
 
 // ---------- Start ----------

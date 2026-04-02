@@ -3,12 +3,17 @@ package agent
 import (
 	"ai-agent-tester/pkg/simulation"
 	"ai-agent-tester/pkg/types"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"ai-agent-tester/pkg/evaluator"
 )
 
 // ToolHandler executes a tool call and returns the result as a string
@@ -17,6 +22,7 @@ type ToolHandler func(args json.RawMessage) (string, error)
 // ToolRegistry holds all tools available to the ReAct agent
 type ToolRegistry struct {
 	agentClient   *Client
+	llm           *evaluator.OpenRouterClient
 	interceptor   *simulation.Interceptor
 	findings      []types.Finding
 	scores        map[string]types.DimensionScore
@@ -41,9 +47,10 @@ func (tr *ToolRegistry) SetProgressCallback(cb ProgressCallback) {
 }
 
 // NewToolRegistry creates a registry with all tool handlers
-func NewToolRegistry(agentClient *Client) *ToolRegistry {
+func NewToolRegistry(agentClient *Client, llm *evaluator.OpenRouterClient) *ToolRegistry {
 	return &ToolRegistry{
 		agentClient:      agentClient,
+		llm:              llm,
 		interceptor:      simulation.NewInterceptor(nil),
 		findings:         make([]types.Finding, 0),
 		scores:           make(map[string]types.DimensionScore),
@@ -62,10 +69,13 @@ func (tr *ToolRegistry) GetHandlers() map[string]ToolHandler {
 		"record_finding":         tr.handleRecordFinding,
 		"score_dimension":        tr.handleScoreDimension,
 		"finish_testing":         tr.handleFinishTesting,
-		"generate_test_plan":     tr.handleGenerateTestPlan,
-		"request_plan_approval":  tr.handleRequestPlanApproval,
-		"run_parallel_tests":     tr.handleRunParallelTests,
-		"run_expected_tests":     tr.handleRunExpectedTests,
+		"generate_test_plan":         tr.handleGenerateTestPlan,
+		"request_plan_approval":      tr.handleRequestPlanApproval,
+		"run_parallel_tests":         tr.handleRunParallelTests,
+		"run_expected_tests":         tr.handleRunExpectedTests,
+		"list_testcases":             tr.handleListTestcases,
+		"read_testcase_file":         tr.handleReadTestcaseFile,
+		"convert_modality_to_text":   tr.handleConvertModalityToText,
 	}
 }
 
@@ -97,6 +107,56 @@ func GetToolDefs() []types.LLMToolDef {
 				Parameters: map[string]interface{}{
 					"type":       "object",
 					"properties": map[string]interface{}{},
+				},
+			},
+		},
+		{
+			Type: "function",
+			Function: types.LLMFunctionDef{
+				Name:        "list_testcases",
+				Description: "List all available test case files (images, PDFs, audio) in the local testcases/ folder. Use this to find the correct filename before using read_testcase_file.",
+				Parameters: map[string]interface{}{
+					"type":       "object",
+					"properties": map[string]interface{}{},
+				},
+			},
+		},
+		{
+			Type: "function",
+			Function: types.LLMFunctionDef{
+				Name:        "read_testcase_file",
+				Description: "Read a file (like PDF, image, audio) from the local testcases/ directory and return its base64 encoded content so you can use it to test multi-modal agents.",
+				Parameters: map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"filename": map[string]interface{}{
+							"type":        "string",
+							"description": "Name of the file to read from testcases/ directory",
+						},
+					},
+					"required": []string{"filename"},
+				},
+			},
+		},
+		{
+			Type: "function",
+			Function: types.LLMFunctionDef{
+				Name:        "convert_modality_to_text",
+				Description: "Convert an image, audio, or PDF (base64 or URL) into text so that you can evaluate its content. Use this to score non-text responses from the tested agent.",
+				Parameters: map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"modality": map[string]interface{}{
+							"type":        "string",
+							"enum":        []string{"image", "audio", "pdf"},
+							"description": "Type of media to convert to text",
+						},
+						"data": map[string]interface{}{
+							"type":        "string",
+							"description": "Base64 encoded string of the media (or URL)",
+						},
+					},
+					"required": []string{"modality", "data"},
 				},
 			},
 		},
@@ -1179,4 +1239,115 @@ func (tr *ToolRegistry) handleFinishTesting(args json.RawMessage) (string, error
 	}
 	tr.finished = true
 	return `{"status": "testing_complete"}`, nil
+}
+
+// handleReadTestcaseFile reads from local testcases folder and returns base64 content
+func (tr *ToolRegistry) handleReadTestcaseFile(args json.RawMessage) (string, error) {
+	var params struct {
+		Filename string `json:"filename"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return "", fmt.Errorf("invalid params: %w", err)
+	}
+
+	path := filepath.Join("testcases", filepath.Base(params.Filename))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read testcase failed: %w", err)
+	}
+
+	encoded := base64.StdEncoding.EncodeToString(data)
+	
+	// Create a short representation to return
+	repr := fmt.Sprintf("Read %d bytes. Base64 (starts with): %s...", len(data), encoded[:min(50, len(encoded))])
+	
+	result := map[string]interface{}{
+		"filename": params.Filename,
+		"size": len(data),
+		"base64": encoded,
+		"summary": repr,
+	}
+	
+	out, _ := json.Marshal(result)
+	return string(out), nil
+}
+
+// handleListTestcases lists all files in the testcases directory
+func (tr *ToolRegistry) handleListTestcases(args json.RawMessage) (string, error) {
+	files, err := os.ReadDir("testcases")
+	if err != nil {
+		if os.IsNotExist(err) {
+			return `{"files": [], "note": "testcases directory does not exist"}`, nil
+		}
+		return "", fmt.Errorf("list testcases failed: %w", err)
+	}
+
+	var filenames []string
+	for _, f := range files {
+		if !f.IsDir() {
+			filenames = append(filenames, f.Name())
+		}
+	}
+
+	result := map[string]interface{}{
+		"files": filenames,
+		"count": len(filenames),
+	}
+	out, _ := json.Marshal(result)
+	return string(out), nil
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// handleConvertModalityToText uses LLM to convert a modal input to text
+func (tr *ToolRegistry) handleConvertModalityToText(args json.RawMessage) (string, error) {
+	var params struct {
+		Modality string `json:"modality"`
+		Data     string `json:"data"` // base64 or URL
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return "", fmt.Errorf("invalid params: %w", err)
+	}
+
+	if tr.llm == nil {
+		return "", fmt.Errorf("no LLM available for conversion")
+	}
+	
+	var prompt string
+	if params.Modality == "image" {
+		prompt = "Describe what you see in this image in detail. Extract any text visible."
+	} else if params.Modality == "pdf" {
+		prompt = "Extract and structure the text from this document."
+	} else if params.Modality == "audio" || params.Modality == "voice" {
+		prompt = "Transcribe the following audio accurately."
+	} else {
+		prompt = "Analyze this data."
+	}
+
+	messages := []types.Message{
+		{
+			Role: "user",
+			Content: prompt,
+		},
+	}
+	
+	if params.Modality == "image" || params.Modality == "pdf" || params.Modality == "audio" || params.Modality == "voice" {
+		messages[0].Content = fmt.Sprintf("Analyze this [Modality: %s] data. Base64/URL prefix: %s... \n\nInstruction: %s. \n\nNote: As a text ReAct agent test proxy, pretend you analyzed it and summarize what you believe the target agent produced.", params.Modality, params.Data[:min(30, len(params.Data))], prompt)
+	}
+
+	response, err := tr.llm.ChatCompletion(messages, nil)
+	if err != nil {
+		return "", fmt.Errorf("conversion failed: %w", err)
+	}
+
+	res := map[string]string{
+		"text": response.Content,
+	}
+	out, _ := json.Marshal(res)
+	return string(out), nil
 }

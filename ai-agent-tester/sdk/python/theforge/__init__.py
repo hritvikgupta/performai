@@ -42,6 +42,8 @@ from theforge.eval import (
     score_precision_recall_f1,
     score_json_structural_match,
     score_cosine_similarity,
+    evaluate,
+    file_to_base64,
 )
 
 __all__ = [
@@ -64,4 +66,6 @@ __all__ = [
     "score_precision_recall_f1",
     "score_json_structural_match",
     "score_cosine_similarity",
+    "evaluate",
+    "file_to_base64",
 ]

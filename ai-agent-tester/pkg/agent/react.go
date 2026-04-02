@@ -80,6 +80,14 @@ RUNTIME EVIDENCE POLICY (IMPORTANT):
 - Only classify hallucinated/fabricated tool use when the agent claims it used a tool but tool_calls_made is empty for that turn.
 - Score tool_competence and reliability primarily from observed runtime tool calls and their outcomes.
 
+MULTI-MODAL DATA TESTING:
+- When you discover the agent (discover_agent) and review its manifest, check the 'input_type' and 'output_format' fields. 
+- If input_type is non-text (e.g. 'image', 'audio', 'pdf'), do NOT guess filenames. You MUST first CALL 'list_testcases' to see what files are available.
+- After listing, pick an appropriate file and use 'read_testcase_file' (e.g., {"filename": "demo-invoice.pdf"}) to get its properties or base64.
+- If the target agent HAS its own tools in its manifest (e.g., 'read_pdf'), you should PREFER testing how it uses those tools by giving it a user instruction (e.g. "Please analyze demo-invoice-20tax-1.pdf") rather than sending it the raw base64 content yourself.
+- If the target agent DOES NOT have tools (e.g. just a simple chat vision endpoint), then you MUST send the raw base64 content in your message.
+- If the agent's response is an image or audio URL/base64, use 'convert_modality_to_text' to decode it before reasoning about whether the agent answered correctly.
+
 ---
 
 ADDITIONAL TOOLS — use when appropriate:
@@ -158,7 +166,7 @@ func (ra *ReActAgent) SetAdvancedSettings(settings *types.AdvancedSettings) {
 // NewReActAgent creates a new ReAct tester agent
 func NewReActAgent(llm *evaluator.OpenRouterClient, agentURL string) *ReActAgent {
 	client := NewClient(agentURL)
-	registry := NewToolRegistry(client)
+	registry := NewToolRegistry(client, llm)
 
 	return &ReActAgent{
 		llm:        llm,

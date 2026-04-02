@@ -1,4 +1,5 @@
 "use strict";
+const fs = require("fs");
 
 function toText(value) {
   if (value === null || value === undefined) return "";
@@ -11,6 +12,11 @@ function toText(value) {
     }
   }
   return String(value);
+}
+
+function fileToBase64(filePath, mimeType = "application/octet-stream") {
+  const data = fs.readFileSync(filePath);
+  return `data:${mimeType};base64,${data.toString("base64")}`;
 }
 
 function tokenize(value) {
@@ -342,10 +348,12 @@ class EvalAPIClient {
     const normalized = normalizeTestCase(testCase);
     const inputs = normalized.inputs;
     const expectations = normalized.expectations;
-    const inputVal = inputs.input || inputs.question || toText(inputs);
+    const inputVal = inputs.message || inputs.input || inputs.question || inputs;
     const expectedVal = expectations.expected_output || expectations.output || expectations.answer || toText(expectations);
+    // Preserve non-string inputs (e.g. multimodal arrays) — only stringify plain objects
+    const inputForApi = (typeof inputVal === "string" || Array.isArray(inputVal)) ? inputVal : toText(inputVal);
     return {
-      input: toText(inputVal),
+      input: inputForApi,
       expected_output: toText(expectedVal),
       context: JSON.stringify({ inputs, expectations }),
     };
@@ -392,13 +400,68 @@ class EvalAPIClient {
     await this._request("DELETE", `/api/v1/eval/datasets/${datasetId}`);
   }
 
-  async runEvalDataset(datasetId, agentUrl, agentName = "", scorers = ["exact_match", "contains", "no_error"]) {
+  async runEvalDataset(datasetId, agentUrl, agentName = "", scorers = ["exact_match", "contains", "no_error"], opts = {}) {
     return this._request("POST", `/api/v1/eval/datasets/${datasetId}/run`, {
       agent_url: agentUrl,
       agent_name: agentName,
+      endpoint: opts.endpoint || "/chat",
       scorers,
+      delivery_mode: opts.deliveryMode || "json",
+      sync_directory: opts.syncDirectory || "",
+      message_field: opts.messageField || "message",
+      response_text_field: opts.responseTextField || "text"
     });
   }
+}
+
+async function evaluate(config) {
+  const { experiment, agent, evaluation = {}, data } = config;
+  const platformUrl = process.env.THEFORGE_URL || "http://localhost:8080";
+  const apiKey = process.env.THEFORGE_API_KEY || "af_dev";
+  const client = new EvalAPIClient(platformUrl, apiKey);
+
+  function scanFiles(obj) {
+    if (typeof obj === "string") {
+      if (obj.startsWith("@file:")) {
+        const filePath = obj.substring(6);
+        const ext = filePath.split('.').pop().toLowerCase();
+        let mimeType = "application/octet-stream";
+        if (ext === 'pdf') mimeType = "application/pdf";
+        else if (ext === 'png') mimeType = "image/png";
+        else if (ext === 'jpeg' || ext === 'jpg') mimeType = "image/jpeg";
+        else if (ext === 'csv') mimeType = "text/csv";
+        return fileToBase64(filePath, mimeType);
+      }
+      return obj;
+    }
+    if (Array.isArray(obj)) return obj.map(scanFiles);
+    if (obj !== null && typeof obj === "object") {
+      const processed = {};
+      for (const [k, v] of Object.entries(obj)) {
+        processed[k] = scanFiles(v);
+      }
+      return processed;
+    }
+    return obj;
+  }
+
+  console.log(`\n[eval] Processing ${data.length} test cases (auto-detecting files)...`);
+  const processedData = scanFiles(data);
+  
+  console.log(`[eval] Storing dataset in tracker: "${experiment}"...`);
+  const ds = await client.createEvalDataset(experiment, processedData);
+
+  const scorers = evaluation.scorers || ["exact_match", "contains"];
+  const endpoint = agent.endpoint || "/chat";
+  console.log(`[eval] Executing evaluation against ${agent.name} at ${agent.url}${endpoint}...`);
+  
+  return await client.runEvalDataset(ds.id, agent.url, agent.name, scorers, {
+    endpoint: endpoint,
+    deliveryMode: evaluation.deliveryMode || "json",
+    syncDirectory: evaluation.syncDirectory || "",
+    messageField: evaluation.messageField || "message",
+    responseTextField: evaluation.responseTextField || "text"
+  });
 }
 
 module.exports = {
@@ -412,5 +475,7 @@ module.exports = {
   callAgentHttp,
   runEvalDataset,
   EvalAPIClient,
+  fileToBase64,
+  evaluate,
 };
 

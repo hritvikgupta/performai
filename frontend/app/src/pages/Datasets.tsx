@@ -8,6 +8,7 @@ import {
   Save,
   CheckCircle,
   XCircle,
+  Upload,
 } from 'lucide-react';
 import {
   listEvalDatasets,
@@ -40,6 +41,8 @@ const DEFAULT_INPUT_TEMPLATE: Record<string, any> = {
   method: 'POST',
   message_field: 'message',
   response_text_field: 'text',
+  delivery_mode: 'json',
+  sync_directory: '',
   timeout_sec: 120,
   scorers: ['precision_recall_f1', 'cosine_similarity', 'contains'],
   thresholds: {
@@ -69,6 +72,7 @@ function prettyJson(value: unknown): string {
 function getPrimaryInputText(inputs: Record<string, any>): string {
   const candidate = inputs.message ?? inputs.input ?? inputs.question;
   if (typeof candidate === 'string') return candidate;
+  if (candidate !== undefined && candidate !== null) return JSON.stringify(candidate);
   return JSON.stringify(inputs);
 }
 
@@ -102,11 +106,11 @@ function fromApiTestCase(tc: EvalTestCase | any, index: number): LocalTestCase {
   };
 }
 
-function toApiTestCase(tc: LocalTestCase): EvalTestCase {
-  const input = getPrimaryInputText(tc.inputs);
+function toApiTestCase(tc: LocalTestCase): any {
+  const rawInput = tc.inputs.message ?? tc.inputs.input ?? tc.inputs.question ?? tc.inputs;
   const expected = tc.expectations.expected_output ?? tc.expectations.output ?? tc.expectations.answer ?? '';
   return {
-    input,
+    input: rawInput,
     expected_output: String(expected),
     context: JSON.stringify({ inputs: tc.inputs, expectations: tc.expectations }),
   };
@@ -146,6 +150,8 @@ function extractRunConfig(tc: LocalTestCase | null): {
   method: string;
   messageField: string;
   responseTextField: string;
+  deliveryMode: string;
+  syncDirectory: string;
   timeoutSec: number;
   headers: Record<string, string>;
 } {
@@ -158,6 +164,8 @@ function extractRunConfig(tc: LocalTestCase | null): {
       method: 'POST',
       messageField: 'message',
       responseTextField: 'text',
+      deliveryMode: 'json',
+      syncDirectory: '',
       timeoutSec: 120,
       headers: {},
     };
@@ -172,6 +180,8 @@ function extractRunConfig(tc: LocalTestCase | null): {
   const method = String(raw.method || 'POST').trim().toUpperCase() || 'POST';
   const messageField = String(raw.message_field || 'message').trim() || 'message';
   const responseTextField = String(raw.response_text_field || 'text').trim() || 'text';
+  const deliveryMode = String(raw.delivery_mode || 'json').trim();
+  const syncDirectory = String(raw.sync_directory || '').trim();
   const timeoutRaw = Number(raw.timeout_sec);
   const timeoutSec = Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? timeoutRaw : 120;
   const headers = raw.headers && typeof raw.headers === 'object' && !Array.isArray(raw.headers)
@@ -186,6 +196,8 @@ function extractRunConfig(tc: LocalTestCase | null): {
     method,
     messageField,
     responseTextField,
+    deliveryMode,
+    syncDirectory,
     timeoutSec,
     headers,
   };
@@ -199,6 +211,8 @@ function extractRunConfigFromInputJson(inputJson: string): {
   method: string;
   messageField: string;
   responseTextField: string;
+  deliveryMode: string;
+  syncDirectory: string;
   timeoutSec: number;
   headers: Record<string, string>;
 } {
@@ -243,9 +257,17 @@ const Datasets = () => {
 
   const matchedResult = useMemo(() => {
     if (!selectedEvalRun || !selectedTestCase) return null;
-    const wanted = getPrimaryInputText(selectedTestCase.inputs).trim();
-    return (selectedEvalRun.results || []).find(r => (r.input || '').trim() === wanted) || null;
-  }, [selectedEvalRun, selectedTestCase]);
+    const tcIndex = testCases.findIndex(tc => tc.id === selectedTestCase.id);
+    if (tcIndex !== -1 && selectedEvalRun.results && selectedEvalRun.results.length > tcIndex) {
+      return selectedEvalRun.results[tcIndex];
+    }
+    // Fallback if index mapping fails (e.g. testcases changed after run)
+    const wanted = getPrimaryInputText(selectedTestCase.inputs).replace(/\s/g, '');
+    return (selectedEvalRun.results || []).find(r => {
+      const rin = typeof r.input === 'string' ? r.input : JSON.stringify(r.input || {});
+      return rin.replace(/\s/g, '') === wanted;
+    }) || null;
+  }, [selectedEvalRun, selectedTestCase, testCases]);
 
   const attributes = useMemo(() => {
     if (!selectedDataset || !selectedTestCase) return [] as Array<{ key: string; value: string }>;
@@ -549,7 +571,14 @@ const Datasets = () => {
             <Save className="w-3.5 h-3.5" /> Save
           </button>
           <button
-            onClick={() => {
+            onClick={async () => {
+              if (hasChanges && selectedTestCaseId) {
+                try {
+                  await handleSaveTestCase();
+                } catch (e) {
+                  return; // prevent eval if save (json parsing) fails
+                }
+              }
               const cfg = extractRunConfigFromInputJson(inputsJson);
               if (!cfg.agentUrl || evalRunning) return alert('Set agent_url in the Input JSON (for selected test case).');
               setEvalRunning(true);
@@ -563,6 +592,8 @@ const Datasets = () => {
                   method: cfg.method,
                   message_field: cfg.messageField,
                   response_text_field: cfg.responseTextField,
+                  delivery_mode: cfg.deliveryMode,
+                  sync_directory: cfg.syncDirectory,
                   timeout_sec: cfg.timeoutSec,
                   headers: cfg.headers,
                 },
@@ -680,7 +711,52 @@ const Datasets = () => {
                 {editorTab === 'input' && (
                   <div className="h-full min-h-0">
                     <div className="flex flex-col h-full min-h-0">
-                      <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">input (JSON)</span>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">input (JSON)</span>
+                        <label className="cursor-pointer px-2 py-1 bg-dark-surface border border-subtle rounded text-[11px] font-semibold text-text-primary hover:bg-dark-surface/70 flex items-center gap-1.5 transition-colors">
+                          <Upload className="w-3 h-3 text-indigo-brand" /> Add Attachment
+                          <input 
+                            type="file" 
+                            className="hidden" 
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = (evt) => {
+                                try {
+                                  const base64 = evt.target?.result as string;
+                                  const parsed = JSON.parse(inputsJson);
+                                  
+                                  // Construct multimodal payload safely
+                                  let textContent = "Please analyze this file";
+                                  if (typeof parsed.message === "string") textContent = parsed.message;
+                                  else if (typeof parsed.input === "string") textContent = parsed.input;
+                                  
+                                  const filePart = file.type.startsWith('image/') 
+                                    ? { type: "image_url", image_url: { url: base64 } }
+                                    : { type: "file_url", file_url: { url: base64, mime_type: file.type, name: file.name } };
+
+                                  if (Array.isArray(parsed.message)) {
+                                    parsed.message.push(filePart);
+                                  } else {
+                                    parsed.message = [
+                                      { type: "text", text: textContent },
+                                      filePart
+                                    ];
+                                  }
+                                  
+                                  setInputsJson(JSON.stringify(parsed, null, 2));
+                                  setHasChanges(true);
+                                } catch (err) {
+                                  alert("Could not append file. Ensure Input JSON is valid. Error: " + (err as Error).message);
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                              e.target.value = '';
+                            }} 
+                          />
+                        </label>
+                      </div>
                       <textarea
                         value={inputsJson}
                         onChange={e => {

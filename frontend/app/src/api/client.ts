@@ -705,6 +705,8 @@ export function runEvalDataset(
     method?: string;
     message_field?: string;
     response_text_field?: string;
+    delivery_mode?: string;
+    sync_directory?: string;
     timeout_sec?: number;
     headers?: Record<string, string>;
   },
@@ -725,6 +727,8 @@ export function runEvalDataset(
       method: options.method,
       message_field: options.message_field,
       response_text_field: options.response_text_field,
+      delivery_mode: options.delivery_mode,
+      sync_directory: options.sync_directory,
       timeout_sec: options.timeout_sec,
       headers: options.headers,
     }),
