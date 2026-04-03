@@ -11,7 +11,7 @@
 
 The Forge is an open-source platform that helps developers build reliable AI agents through automated testing, human-in-the-loop safety guards, and production observability.
 
-![The Forge Platform](https://via.placeholder.com/1200x400.png?text=The+Forge+Platform+Screenshot)
+![The Forge Platform](readmeimage.png)
 
 ## ✨ Features
 
