@@ -4,6 +4,7 @@ const {
   trace,
   SpanType,
   observe,
+  guard,
   runEvalDataset,
   callAgentHttp,
 } = require("../ai-agent-tester/sdk/node/index.js");
@@ -18,6 +19,11 @@ const OPENROUTER_API_KEY =
   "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";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.MODEL || "openai/gpt-5.4-nano";
+const GUARD_CHECK = process.env.THEFORGE_GUARD_CHECK || "hallucination";
+const GUARD_THRESHOLD = Number(process.env.THEFORGE_GUARD_THRESHOLD ?? "0.5");
+const GUARD_ACTION = process.env.THEFORGE_GUARD_ACTION || "approve";
+const GUARD_TIMEOUT_SEC = Number(process.env.THEFORGE_GUARD_TIMEOUT_SEC ?? "300");
+const GUARD_POLL_INTERVAL_SEC = Number(process.env.THEFORGE_GUARD_POLL_INTERVAL_SEC ?? "2");
 
 // ---------- Tool definitions (OpenAI function-calling format for the LLM) ----------
 const TOOL_DEFS = [
@@ -377,6 +383,21 @@ function getSession(id) {
   return sessions.get(id);
 }
 
+const withFinalResponseGuard = guard({
+  check: GUARD_CHECK,
+  threshold: Number.isFinite(GUARD_THRESHOLD) ? GUARD_THRESHOLD : 0.5,
+  action: GUARD_ACTION,
+  timeout: Number.isFinite(GUARD_TIMEOUT_SEC) ? GUARD_TIMEOUT_SEC : 300,
+  pollInterval: Number.isFinite(GUARD_POLL_INTERVAL_SEC) ? GUARD_POLL_INTERVAL_SEC : 2.0,
+  grounding: ["userMessage"],
+});
+
+const guardFinalResponse = withFinalResponseGuard(
+  async function guardFinalResponse(outputText, userMessage) {
+    return outputText;
+  }
+);
+
 // ---------- Call OpenRouter LLM ----------
 async function callLLM(messages) {
   const body = {
@@ -452,8 +473,9 @@ app.post("/chat", async (req, res) => {
       // If no tool calls → final answer, return it
       if (!llmMessage.tool_calls || llmMessage.tool_calls.length === 0) {
         const text = llmMessage.content || "";
+        const guardedText = await guardFinalResponse(text, message || "");
         console.log(`[ReAct] DONE after ${step} step(s): "${text.slice(0, 80)}..."`);
-        return res.json({ text, tool_calls: [] });
+        return res.json({ text: guardedText, tool_calls: [] });
       }
 
       // Execute each tool call and feed results back to the LLM

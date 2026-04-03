@@ -5,6 +5,7 @@ import {
   BarChart3,
   // Bot,
   Activity,
+  Shield,
   Database,
   // Settings,
   ChevronLeft,
@@ -20,6 +21,7 @@ interface SidebarProps {
   onPageChange: (page: any) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  badgeCounts?: Record<string, number>;
 }
 
 const menuItems = [
@@ -29,12 +31,13 @@ const menuItems = [
   { id: 'evaluations', label: 'Evaluations', icon: BarChart3 },
   // { id: 'agents', label: 'Agents', icon: Bot },
   { id: 'observability', label: 'Observability', icon: Activity },
+  { id: 'approvals', label: 'Approvals', icon: Shield },
   { id: 'datasets', label: 'Datasets', icon: Database },
   { id: 'documentation', label: 'Documentation', icon: Book },
   // { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-const Sidebar = ({ currentPage, onPageChange, collapsed, onToggleCollapse }: SidebarProps) => {
+const Sidebar = ({ currentPage, onPageChange, collapsed, onToggleCollapse, badgeCounts }: SidebarProps) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -78,7 +81,7 @@ const Sidebar = ({ currentPage, onPageChange, collapsed, onToggleCollapse }: Sid
       </button>
 
       {/* Navigation */}
-      <nav className="p-2.5 space-y-1">
+      <nav className="p-2.5 space-y-1 text-left">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentPage === item.id;
@@ -87,15 +90,23 @@ const Sidebar = ({ currentPage, onPageChange, collapsed, onToggleCollapse }: Sid
             <button
               key={item.id}
               onClick={() => onPageChange(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-200 group ${
+              className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-200 group text-left ${
                 isActive
                   ? 'bg-dark-surface text-text-primary border border-subtle shadow-sm'
                   : 'text-text-secondary hover:bg-dark-surface/75 hover:text-text-primary'
-              } ${collapsed ? 'justify-center' : ''}`}
+              } ${collapsed ? 'justify-center' : 'justify-start'}`}
             >
               <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-text-primary/95' : ''}`} />
               {!collapsed && (
-                <span className="text-[13px] font-medium">{item.label}</span>
+                <span className="text-[13px] font-medium flex-1 text-left">{item.label}</span>
+              )}
+              {!collapsed && badgeCounts && badgeCounts[item.id] > 0 && (
+                <span className="ml-auto min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-warning/90 text-white text-[10px] font-bold px-1">
+                  {badgeCounts[item.id]}
+                </span>
+              )}
+              {collapsed && badgeCounts && badgeCounts[item.id] > 0 && (
+                <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-warning" />
               )}
             </button>
           );

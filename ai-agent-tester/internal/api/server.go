@@ -99,9 +99,19 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/eval/runs", s.listEvalRunsHandler).Methods("GET")
 	api.HandleFunc("/eval/runs/{id}", s.getEvalRunHandler).Methods("GET")
 
+	// Guard (JWT-authed, from dashboard)
+	api.HandleFunc("/guard/pending", s.guardListPending).Methods("GET")
+	api.HandleFunc("/guard/approvals", s.guardListAll).Methods("GET")
+	api.HandleFunc("/guard/{id}/respond", s.guardRespond).Methods("POST", "OPTIONS")
+
 	// SDK ingestion endpoint (API-key authed, from production SDK)
 	s.router.HandleFunc("/api/v1/traces/ingest", s.apiKeyMiddleware(s.ingestTraces)).Methods("POST", "OPTIONS")
 	s.router.HandleFunc("/api/v1/prompts/resolve", s.apiKeyMiddleware(s.resolvePrompt)).Methods("GET", "OPTIONS")
+
+	// Guard (API-key authed, from SDK)
+	s.router.HandleFunc("/api/v1/guard/evaluate", s.apiKeyMiddleware(s.guardEvaluate)).Methods("POST", "OPTIONS")
+	s.router.HandleFunc("/api/v1/guard/approve", s.apiKeyMiddleware(s.guardCreateApproval)).Methods("POST", "OPTIONS")
+	s.router.HandleFunc("/api/v1/guard/{id}/status", s.apiKeyMiddleware(s.guardGetStatus)).Methods("GET", "OPTIONS")
 
 	s.router.PathPrefix("/").Handler(http.FileServer(http.Dir("./web/static")))
 }

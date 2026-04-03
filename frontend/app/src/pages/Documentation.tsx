@@ -51,6 +51,7 @@ const docSections: DocSection[] = [
       { id: 'bridge-mode', title: 'Bridge Mode' },
       { id: 'production', title: 'Production Observability' },
       { id: 'evaluation', title: 'Evaluation' },
+      { id: 'guard', title: 'Guard (Safety & Approval)' },
       { id: 'api-reference', title: 'API Reference' },
     ],
   },
@@ -64,6 +65,7 @@ const docSections: DocSection[] = [
       { id: 'py-bridge-mode', title: 'Bridge Mode' },
       { id: 'py-production', title: 'Production Observability' },
       { id: 'py-evaluation', title: 'Evaluation' },
+      { id: 'py-guard', title: 'Guard (Safety & Approval)' },
       { id: 'py-api-reference', title: 'API Reference' },
     ],
   },
@@ -821,6 +823,221 @@ const report = await runEvalDataset(dataset, {
     </div>
 
     <div>
+      <h2 className="text-2xl font-semibold mb-4" id="guard">Guard (Safety & Approval)</h2>
+      <p className="text-gray-200 mb-4">
+        TheForge Guard provides human-in-the-loop approval workflows for AI agent outputs.
+        Automatically evaluate outputs against safety checks (hallucination, toxicity, PII, etc.)
+        and route flagged content for human review before it reaches end users.
+      </p>
+      <p className="text-gray-200 mb-4">
+        Guard integrates seamlessly with your existing agent functions - just wrap them with
+        the <code className="px-2 py-1 bg-black rounded text-xs font-mono">guard()</code> decorator
+        and configure the check type, threshold, and action.
+      </p>
+
+      <InfoBox title="How Guard Works">
+        <ol className="list-decimal list-inside mt-2 space-y-1 text-xs">
+          <li>Your agent function executes normally</li>
+          <li>Guard sends the output to the platform for scoring via <code className="px-1.5 py-0.5 bg-black rounded">/api/v1/guard/evaluate</code></li>
+          <li>If score exceeds threshold, the configured action is taken:
+            <ul className="list-disc list-inside ml-4 mt-1">
+              <li><code className="px-1.5 py-0.5 bg-black rounded">"log"</code> - Warning logged, output returned</li>
+              <li><code className="px-1.5 py-0.5 bg-black rounded">"block"</code> - Exception raised, output blocked</li>
+              <li><code className="px-1.5 py-0.5 bg-black rounded">"approve"</code> - Create approval request, wait for human review</li>
+            </ul>
+          </li>
+          <li>For approvals, users review in the Dashboard → Guard Approvals page</li>
+          <li>Once approved/rejected, the SDK receives the decision and continues execution</li>
+        </ol>
+      </InfoBox>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Basic Usage</h3>
+
+      <CodeBlock
+        title="Decorator Usage"
+        code={`const { guard } = require('@forgeagent/sdk');
+
+// Wrap an async function with guard
+const generateReport = guard(async function generateReport(query, contextDoc) {
+  const resp = await openai.chat.completions.create({
+    model: 'gpt-4o',
+    messages: [{ role: 'user', content: query }]
+  });
+  return resp.choices[0].message.content;
+}, {
+  check: 'hallucination',
+  threshold: 0.5,
+  action: 'approve',
+  timeout: 300,
+  grounding: ['contextDoc']
+});
+
+// Use the guarded function
+const report = await generateReport(
+  'What is the company refund policy?',
+  'Refunds are processed within 5-7 business days...'
+);`}
+      />
+
+      <CodeBlock
+        title="Decorator Factory Syntax"
+        code={`const { guard } = require('@forgeagent/sdk');
+
+// Use as a decorator factory
+@guard({
+  check: 'toxicity',
+  threshold: 0.7,
+  action: 'block'
+})
+async function generateResponse(userInput) {
+  // Your agent logic
+  return response;
+}`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Configuration Options</h3>
+      <p className="text-gray-200 mb-4">
+        Configure guard behavior per function. All options are optional with sensible defaults.
+      </p>
+
+      <Table
+        headers={['Option', 'Default', 'Description']}
+        rows={[
+          ['check', '"hallucination"', 'Check type: hallucination, toxicity, pii, custom'],
+          ['threshold', '0.5', 'Score threshold (0-1). Flagged when score > threshold'],
+          ['action', '"approve"', 'Action when flagged: "approve", "block", or "log"'],
+          ['timeout', '300', 'Seconds to wait for human approval (action="approve")'],
+          ['grounding', 'null', 'Parameter names to use as reference context for judge'],
+          ['pollInterval', '2.0', 'Seconds between status polls when waiting'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Actions Explained</h3>
+      <p className="text-gray-200 mb-4">
+        Choose the appropriate action based on your use case and risk tolerance.
+      </p>
+
+      <Table
+        headers={['Action', 'Behavior', 'Use Case']}
+        rows={[
+          ['"approve"', 'Creates approval request, waits for human review', 'High-stakes outputs (customer responses, medical/legal advice)'],
+          ['"block"', 'Raises GuardBlockedError immediately', 'Safety-critical applications (toxicity, PII leakage prevention)'],
+          ['"log"', 'Logs warning, returns output unchanged', 'Monitoring, debugging, low-risk scenarios'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Grounding Context</h3>
+      <p className="text-gray-200 mb-4">
+        Provide reference documents or context to help the judge model make more accurate assessments.
+        The grounding parameter specifies which function arguments contain reference material.
+      </p>
+
+      <CodeBlock
+        title="Using Grounding"
+        code={`const { guard } = require('@forgeagent/sdk');
+
+// Guard will use 'contextDoc' parameter as reference for evaluation
+const answerQuestion = guard(async function answerQuestion(question, contextDoc) {
+  const resp = await openai.chat.completions.create({
+    model: 'gpt-4o',
+    messages: [
+      { role: 'system', content: contextDoc },
+      { role: 'user', content: question }
+    ]
+  });
+  return resp.choices[0].message.content;
+}, {
+  check: 'hallucination',
+  threshold: 0.5,
+  action: 'approve',
+  grounding: ['contextDoc']  // Reference this parameter
+});`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Exception Handling</h3>
+      <p className="text-gray-200 mb-4">
+        Guard exports several exception types for handling different failure scenarios.
+      </p>
+
+      <CodeBlock
+        title="Handling Guard Exceptions"
+        code={`const {
+  guard,
+  GuardBlockedError,
+  GuardRejectedError,
+  GuardTimeoutError
+} = require('@forgeagent/sdk');
+
+async function safeGenerate() {
+  try {
+    const result = await guardedFunction(input);
+    return result;
+  } catch (error) {
+    if (error instanceof GuardBlockedError) {
+      console.error('Blocked:', error.checkType, error.score, error.reasoning);
+      // Handle blocked content
+    } else if (error instanceof GuardRejectedError) {
+      console.error('Rejected by human reviewer:', error.feedback);
+      // Handle rejection
+    } else if (error instanceof GuardTimeoutError) {
+      console.error('Approval timed out after', error.timeoutSec, 'seconds');
+      // Handle timeout (escalate, retry, etc.)
+    } else {
+      throw error; // Re-throw unexpected errors
+    }
+  }
+}`}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Human Review Dashboard</h3>
+      <p className="text-gray-200 mb-4">
+        When <code className="px-2 py-1 bg-black rounded text-xs font-mono">action="approve"</code> is configured,
+        flagged outputs appear in the Guard Approvals dashboard for human review.
+      </p>
+      <p className="text-gray-200 mb-4">
+        Reviewers can:
+      </p>
+      <ul className="list-disc list-inside ml-6 text-gray-200 mb-4">
+        <li>View the original input and AI-generated output</li>
+        <li>See the risk score and judge reasoning</li>
+        <li>View grounding context documents</li>
+        <li>Approve as-is, reject with feedback, or edit before approving</li>
+        <li>Monitor timeout countdown for pending approvals</li>
+      </ul>
+
+      <InfoBox title="Approval Workflow">
+        <strong>Dashboard:</strong> Navigate to <code className="px-1.5 py-0.5 bg-black rounded">/approvals</code> to see pending and historical approvals.
+        Pending approvals show a countdown timer. Approved/rejected items move to the History tab.
+        Use the inline editor to modify outputs before approving - the edited version is returned to your application.
+      </InfoBox>
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Check Types</h3>
+      <p className="text-gray-200 mb-4">
+        The platform supports multiple check types. Configure based on your safety requirements.
+      </p>
+
+      <Table
+        headers={['Check Type', 'Description', 'Recommended Threshold']}
+        rows={[
+          ['"hallucination"', 'Detects fabricated or unsupported claims', '0.5-0.7'],
+          ['"toxicity"', 'Detects harmful, offensive, or toxic content', '0.6-0.8'],
+          ['"pii"', 'Detects personally identifiable information leakage', '0.7-0.9'],
+          ['"custom"', 'Custom evaluation criteria defined by you', 'Varies'],
+        ]}
+      />
+
+      <h3 className="text-xl font-semibold mt-6 mb-3">Best Practices</h3>
+      <ul className="list-disc list-inside ml-6 text-gray-200 space-y-2">
+        <li>Start with <code className="px-1.5 py-0.5 bg-black rounded">action="log"</code> to understand scoring patterns before enforcing blocks or approvals</li>
+        <li>Use grounding context to reduce false positives in hallucination detection</li>
+        <li>Set appropriate timeouts based on your review SLA (5-15 minutes typical)</li>
+        <li>Combine multiple guard checks for critical applications (e.g., hallucination + toxicity)</li>
+        <li>Monitor approval history to identify patterns and adjust thresholds</li>
+        <li>Use lower thresholds for high-risk domains (healthcare, legal, finance)</li>
+      </ul>
+    </div>
+
+    <div>
       <h2 className="text-2xl font-semibold mb-4" id="api-reference">API Reference</h2>
       <p className="text-gray-200 mb-4">
         Complete reference for all exported functions and classes from the Node.js SDK.
@@ -1354,6 +1571,210 @@ print("Bridge mode started on http://localhost:4000")`}
             ['cosine_similarity', 'score_cosine_similarity()', 'Semantic similarity'],
           ]}
         />
+      </div>
+
+      <div>
+        <h2 className="text-2xl font-semibold mb-4" id="py-guard">Guard (Safety & Approval)</h2>
+        <p className="text-gray-200 mb-4">
+          The Python SDK provides the same powerful Guard functionality as Node.js,
+          with native Python syntax and full async support. Wrap your agent functions
+          with the <code className="px-2 py-1 bg-black rounded text-xs font-mono">@guard</code> decorator
+          to enable automatic safety evaluation and human-in-the-loop approvals.
+        </p>
+
+        <InfoBox title="Guard Workflow in Python">
+          <ol className="list-decimal list-inside mt-2 space-y-1 text-xs">
+            <li>Decorated function executes (sync or async)</li>
+            <li>Output sent to platform for scoring</li>
+            <li>If score {'>'} threshold, action is taken:
+              <ul className="list-disc list-inside ml-4 mt-1">
+                <li><code className="px-1.5 py-0.5 bg-black rounded">"log"</code> - Warning logged</li>
+                <li><code className="px-1.5 py-0.5 bg-black rounded">"block"</code> - <code className="px-1.5 py-0.5 bg-black rounded">GuardBlockedError</code> raised</li>
+                <li><code className="px-1.5 py-0.5 bg-black rounded">"approve"</code> - Wait for human review (async polling)</li>
+              </ul>
+            </li>
+            <li>Review via Dashboard → Guard Approvals</li>
+            <li>Decision returned to application</li>
+          </ol>
+        </InfoBox>
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Basic Usage</h3>
+
+        <CodeBlock
+          title="Decorator Usage"
+          code={`from theforge import guard
+
+# Wrap an async function
+@guard(check="hallucination", threshold=0.5, action="approve")
+async def generate_report(query: str, context_doc: str) -> str:
+    response = await openai.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": query}]
+    )
+    return response.choices[0].message.content
+
+# Use the guarded function
+report = await generate_report(
+    "What is the refund policy?",
+    "Refunds processed within 5-7 business days..."
+)`}
+        />
+
+        <CodeBlock
+          title="Decorator Factory Syntax"
+          code={`from theforge import guard
+
+# With full configuration
+@guard(
+    check="toxicity",
+    threshold=0.7,
+    action="block",
+    timeout=300
+)
+async def generate_response(user_input: str) -> str:
+    # Your agent logic
+    return response
+
+# Sync functions also supported
+@guard(check="pii", threshold=0.8, action="log")
+def process_customer_data(data: dict) -> dict:
+    # Process data
+    return result`}
+        />
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Configuration Options</h3>
+        <p className="text-gray-200 mb-4">
+          All parameters are optional with sensible defaults.
+        </p>
+
+        <Table
+          headers={['Parameter', 'Default', 'Description']}
+          rows={[
+            ['check', '"hallucination"', 'Check type: hallucination, toxicity, pii, custom'],
+            ['threshold', '0.5', 'Score threshold (0-1). Flagged when score > threshold'],
+            ['action', '"approve"', 'Action: "approve" (human review), "block", or "log"'],
+            ['timeout', '300', 'Seconds to wait for human approval'],
+            ['grounding', 'None', 'Parameter names for reference context'],
+            ['poll_interval', '2.0', 'Seconds between status polls'],
+          ]}
+        />
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Grounding Context</h3>
+        <p className="text-gray-200 mb-4">
+          Specify which function parameters contain reference documents to improve judge accuracy.
+        </p>
+
+        <CodeBlock
+          title="Using Grounding"
+          code={`from theforge import guard
+
+@guard(
+    check="hallucination",
+    threshold=0.5,
+    action="approve",
+    grounding=["context_doc"]  # Use this param as reference
+)
+async def answer_question(question: str, context_doc: str) -> str:
+    response = await openai.chat.completions.create(
+        model="gpt-4o",
+        messages=[
+            {"role": "system", "content": context_doc},
+            {"role": "user", "content": question}
+        ]
+    )
+    return response.choices[0].message.content`}
+        />
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Exception Handling</h3>
+        <p className="text-gray-200 mb-4">
+          The SDK exports exception classes for handling different guard outcomes.
+        </p>
+
+        <CodeBlock
+          title="Handling Exceptions"
+          code={`from theforge import (
+    guard,
+    GuardError,
+    GuardBlockedError,
+    GuardRejectedError,
+    GuardTimeoutError
+)
+
+async def safe_generate():
+    try:
+        result = await guarded_function(input)
+        return result
+    except GuardBlockedError as e:
+        print(f"Blocked: {e.check_type} score {e.score:.2f}")
+        print(f"Reasoning: {e.reasoning}")
+        # Handle blocked content
+    except GuardRejectedError as e:
+        print(f"Rejected by reviewer: {e.feedback}")
+        # Handle rejection
+    except GuardTimeoutError as e:
+        print(f"Timeout after {e.timeout_sec}s")
+        # Handle timeout (escalate, retry)
+    except GuardError as e:
+        print(f"Guard error: {e}")
+        # Handle other guard errors`}
+        />
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Async vs Sync</h3>
+        <p className="text-gray-200 mb-4">
+          The <code className="px-2 py-1 bg-black rounded text-xs font-mono">@guard</code> decorator
+          automatically detects whether your function is async or sync and handles polling accordingly.
+        </p>
+
+        <CodeBlock
+          title="Async and Sync Examples"
+          code={`from theforge import guard
+
+# Async function - non-blocking polling
+@guard(check="hallucination", threshold=0.5)
+async def async_agent(query: str) -> str:
+    return await call_llm(query)
+
+# Sync function - blocking polling
+@guard(check="toxicity", threshold=0.7, action="block")
+def sync_processor(text: str) -> str:
+    return process_text(text)
+
+# Both work identically from the caller's perspective
+result1 = await async_agent("query")
+result2 = sync_processor("text")`}
+        />
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Human Review Dashboard</h3>
+        <p className="text-gray-200 mb-4">
+          Flagged outputs with <code className="px-2 py-1 bg-black rounded text-xs font-mono">action="approve"</code>
+          appear in the Guard Approvals dashboard (<code className="px-1.5 py-0.5 bg-black rounded">/approvals</code>).
+        </p>
+        <p className="text-gray-200 mb-4">
+          Reviewers can:
+        </p>
+        <ul className="list-disc list-inside ml-6 text-gray-200 mb-4">
+          <li>View input, output, and grounding context</li>
+          <li>See risk scores and judge reasoning</li>
+          <li>Approve, reject with feedback, or edit before approving</li>
+          <li>Monitor timeout countdown</li>
+        </ul>
+
+        <InfoBox title="Python-Specific Notes">
+          The Python SDK uses <code className="px-1.5 py-0.5 bg-black rounded">urllib</code> for HTTP requests
+          (no external dependencies). Async functions use <code className="px-1.5 py-0.5 bg-black rounded">asyncio.to_thread()</code>
+          for non-blocking HTTP polling. The decorator preserves function signatures and works with
+          FastAPI, Flask, Django, and other frameworks.
+        </InfoBox>
+
+        <h3 className="text-xl font-semibold mt-6 mb-3">Best Practices</h3>
+        <ul className="list-disc list-inside ml-6 text-gray-200 space-y-2">
+          <li>Start with <code className="px-1.5 py-0.5 bg-black rounded">action="log"</code> to calibrate thresholds</li>
+          <li>Use grounding to reduce hallucination false positives</li>
+          <li>Set timeouts based on your review SLA (300s = 5 min default)</li>
+          <li>Combine checks for critical applications</li>
+          <li>Monitor approval history to identify patterns</li>
+          <li>Use lower thresholds for high-risk domains (healthcare, legal, finance)</li>
+        </ul>
       </div>
 
       <div>
@@ -2026,6 +2447,7 @@ const Documentation = () => {
       case 'bridge-mode':
       case 'production':
       case 'evaluation':
+      case 'guard':
       case 'api-reference':
         return <NodeJSSDK />;
       case 'sdk-python':
@@ -2034,6 +2456,7 @@ const Documentation = () => {
       case 'py-bridge-mode':
       case 'py-production':
       case 'py-evaluation':
+      case 'py-guard':
       case 'py-api-reference':
         return <PythonSDK />;
       case 'platform':

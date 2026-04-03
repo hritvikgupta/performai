@@ -778,3 +778,46 @@ export async function listEvalRuns(datasetId?: string): Promise<EvalRun[]> {
 export async function getEvalRun(id: string): Promise<EvalRun> {
   return request(`/eval/runs/${id}`);
 }
+
+// --- Guard Approvals ---
+
+export interface GuardApproval {
+  id: string;
+  user_id: string;
+  agent_name: string;
+  function_name: string;
+  check_type: string;
+  score: number;
+  threshold: number;
+  reasoning: string;
+  input: string;
+  output: string;
+  grounding?: Record<string, string>;
+  status: 'pending' | 'approved' | 'rejected' | 'timeout';
+  edited_output?: string;
+  feedback?: string;
+  timeout_sec: number;
+  created_at: string;
+  resolved_at?: string;
+}
+
+export async function listPendingGuardApprovals(): Promise<GuardApproval[]> {
+  return request('/guard/pending');
+}
+
+export async function listAllGuardApprovals(status?: string): Promise<GuardApproval[]> {
+  const qs = status ? `?status=${status}` : '';
+  return request(`/guard/approvals${qs}`);
+}
+
+export async function respondToGuardApproval(
+  id: string,
+  approved: boolean,
+  editedOutput?: string,
+  feedback?: string,
+): Promise<void> {
+  await request(`/guard/${id}/respond`, {
+    method: 'POST',
+    body: JSON.stringify({ approved, edited_output: editedOutput, feedback }),
+  });
+}

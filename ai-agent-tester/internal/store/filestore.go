@@ -12,13 +12,14 @@ import (
 
 // FileStore persists data to JSON files on disk (single-user, no auth)
 type FileStore struct {
-	dir     string
-	runs    map[string]*types.TestReport
-	agents  map[string]*types.SavedAgent
-	users   map[string]*fileUser
-	traces  map[string]*types.Trace
-	apiKeys map[string]*types.APIKey // keyed by key hash
-	mu      sync.RWMutex
+	dir            string
+	runs           map[string]*types.TestReport
+	agents         map[string]*types.SavedAgent
+	users          map[string]*fileUser
+	traces         map[string]*types.Trace
+	apiKeys        map[string]*types.APIKey // keyed by key hash
+	guardApprovals map[string]*types.GuardApproval
+	mu             sync.RWMutex
 }
 
 type fileUser struct {
@@ -33,12 +34,13 @@ func NewFileStore(dir string) (*FileStore, error) {
 	}
 
 	fs := &FileStore{
-		dir:     dir,
-		runs:    make(map[string]*types.TestReport),
-		agents:  make(map[string]*types.SavedAgent),
-		users:   make(map[string]*fileUser),
-		traces:  make(map[string]*types.Trace),
-		apiKeys: make(map[string]*types.APIKey),
+		dir:            dir,
+		runs:           make(map[string]*types.TestReport),
+		agents:         make(map[string]*types.SavedAgent),
+		users:          make(map[string]*fileUser),
+		traces:         make(map[string]*types.Trace),
+		apiKeys:        make(map[string]*types.APIKey),
+		guardApprovals: make(map[string]*types.GuardApproval),
 	}
 
 	fs.loadRuns()
@@ -46,6 +48,7 @@ func NewFileStore(dir string) (*FileStore, error) {
 	fs.loadUsers()
 	fs.loadTraces()
 	fs.loadAPIKeys()
+	fs.loadGuardApprovals()
 
 	return fs, nil
 }
@@ -398,6 +401,56 @@ func (fs *FileStore) SaveEvalRun(r *types.EvalRun, userID string) error         
 func (fs *FileStore) GetEvalRun(id string, userID string) (*types.EvalRun, bool)         { return nil, false }
 func (fs *FileStore) ListEvalRuns(userID string) []*types.EvalRun                        { return nil }
 func (fs *FileStore) ListEvalRunsByDataset(datasetID string, userID string) []*types.EvalRun { return nil }
+
+// --- Guard Approvals ---
+
+func (fs *FileStore) SaveGuardApproval(a *types.GuardApproval) error {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	fs.guardApprovals[a.ID] = a
+	fs.writeJSON(filepath.Join(fs.dir, "guard_approvals", a.ID+".json"), a)
+	return nil
+}
+
+func (fs *FileStore) GetGuardApproval(id string, _ string) (*types.GuardApproval, bool) {
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	a, ok := fs.guardApprovals[id]
+	return a, ok
+}
+
+func (fs *FileStore) ListGuardApprovals(_ string, status string) []*types.GuardApproval {
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	out := make([]*types.GuardApproval, 0)
+	for _, a := range fs.guardApprovals {
+		if status == "" || a.Status == status {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (fs *FileStore) loadGuardApprovals() {
+	dir := filepath.Join(fs.dir, "guard_approvals")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		var a types.GuardApproval
+		if json.Unmarshal(data, &a) == nil && a.ID != "" {
+			fs.guardApprovals[a.ID] = &a
+		}
+	}
+}
 
 func (fs *FileStore) loadUsers() {
 	dir := filepath.Join(fs.dir, "users")

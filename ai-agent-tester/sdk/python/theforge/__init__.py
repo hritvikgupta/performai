@@ -31,6 +31,13 @@ from theforge._core import (
     get_prompt,
     get_prompt_sync,
 )
+from theforge.guard import (
+    guard,
+    GuardError,
+    GuardBlockedError,
+    GuardRejectedError,
+    GuardTimeoutError,
+)
 from theforge.eval import (
     EvalDataset,
     EvalAPIClient,
@@ -56,6 +63,11 @@ __all__ = [
     "get_active_span",
     "get_prompt",
     "get_prompt_sync",
+    "guard",
+    "GuardError",
+    "GuardBlockedError",
+    "GuardRejectedError",
+    "GuardTimeoutError",
     "EvalDataset",
     "EvalAPIClient",
     "normalize_dataset",

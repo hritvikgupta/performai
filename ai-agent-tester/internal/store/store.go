@@ -57,4 +57,9 @@ type Store interface {
 	GetEvalRun(id string, userID string) (*types.EvalRun, bool)
 	ListEvalRuns(userID string) []*types.EvalRun
 	ListEvalRunsByDataset(datasetID string, userID string) []*types.EvalRun
+
+	// Guard Approvals (user-scoped)
+	SaveGuardApproval(a *types.GuardApproval) error
+	GetGuardApproval(id string, userID string) (*types.GuardApproval, bool)
+	ListGuardApprovals(userID string, status string) []*types.GuardApproval
 }

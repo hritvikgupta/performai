@@ -5,7 +5,8 @@
       "WebFetch(o-mega.ai)",
       "WebFetch(galileo.ai)",
       "WebFetch(www.swebench.com)",
-      "WebFetch(huggingface.co)"
+      "WebFetch(huggingface.co)",
+      "Bash(mkdir *)"
     ]
   },
   "$version": 3

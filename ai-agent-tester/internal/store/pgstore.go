@@ -152,6 +152,25 @@ func (ps *PgStore) migrate(ctx context.Context) error {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			completed_at TIMESTAMPTZ
 		)`,
+		`CREATE TABLE IF NOT EXISTS guard_approvals (
+			id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL,
+			agent_name TEXT NOT NULL DEFAULT '',
+			function_name TEXT NOT NULL DEFAULT '',
+			check_type TEXT NOT NULL DEFAULT 'hallucination',
+			score DOUBLE PRECISION NOT NULL DEFAULT 0,
+			threshold DOUBLE PRECISION NOT NULL DEFAULT 0,
+			reasoning TEXT NOT NULL DEFAULT '',
+			input TEXT NOT NULL DEFAULT '',
+			output TEXT NOT NULL DEFAULT '',
+			grounding JSONB NOT NULL DEFAULT '{}',
+			status TEXT NOT NULL DEFAULT 'pending',
+			edited_output TEXT NOT NULL DEFAULT '',
+			feedback TEXT NOT NULL DEFAULT '',
+			timeout_sec INTEGER NOT NULL DEFAULT 300,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			resolved_at TIMESTAMPTZ
+		)`,
 	}
 
 	for _, q := range queries {
@@ -189,6 +208,9 @@ func (ps *PgStore) migrate(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS idx_eval_datasets_user_id ON eval_datasets(user_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_eval_runs_user_id ON eval_runs(user_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_eval_runs_dataset_id ON eval_runs(dataset_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_guard_approvals_user_id ON guard_approvals(user_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_guard_approvals_status ON guard_approvals(status)`,
+		`CREATE INDEX IF NOT EXISTS idx_guard_approvals_created_at ON guard_approvals(created_at DESC)`,
 	}
 	for _, q := range indexes {
 		ps.db.ExecContext(ctx, q)
@@ -931,6 +953,98 @@ func (ps *PgStore) ListEvalRunsByDataset(datasetID string, userID string) []*typ
 			json.Unmarshal([]byte(scorersJSON), &r.Scorers)
 			json.Unmarshal([]byte(summaryJSON), &r.Summary)
 			out = append(out, &r)
+		}
+	}
+	return out
+}
+
+// --- Guard Approvals ---
+
+func (ps *PgStore) SaveGuardApproval(a *types.GuardApproval) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	groundingJSON, _ := json.Marshal(a.Grounding)
+	_, err := ps.db.ExecContext(ctx, `
+		INSERT INTO guard_approvals (id, user_id, agent_name, function_name, check_type, score, threshold, reasoning, input, output, grounding, status, edited_output, feedback, timeout_sec, created_at, resolved_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		ON CONFLICT (id) DO UPDATE SET
+			status = EXCLUDED.status,
+			edited_output = EXCLUDED.edited_output,
+			feedback = EXCLUDED.feedback,
+			resolved_at = EXCLUDED.resolved_at
+	`, a.ID, a.UserID, a.AgentName, a.FunctionName, a.CheckType,
+		a.Score, a.Threshold, a.Reasoning, a.Input, a.Output,
+		string(groundingJSON), a.Status, a.EditedOutput, a.Feedback,
+		a.TimeoutSec, a.CreatedAt, a.ResolvedAt)
+	if err != nil {
+		log.Printf("pgstore: save guard approval %s: %v", a.ID, err)
+		return err
+	}
+	return nil
+}
+
+func (ps *PgStore) GetGuardApproval(id string, userID string) (*types.GuardApproval, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var a types.GuardApproval
+	var groundingJSON string
+	var resolvedAt sql.NullTime
+	err := ps.db.QueryRowContext(ctx, `
+		SELECT id, user_id, agent_name, function_name, check_type, score, threshold, reasoning, input, output, grounding, status, edited_output, feedback, timeout_sec, created_at, resolved_at
+		FROM guard_approvals WHERE id = $1 AND user_id = $2
+	`, id, userID).Scan(&a.ID, &a.UserID, &a.AgentName, &a.FunctionName, &a.CheckType,
+		&a.Score, &a.Threshold, &a.Reasoning, &a.Input, &a.Output,
+		&groundingJSON, &a.Status, &a.EditedOutput, &a.Feedback,
+		&a.TimeoutSec, &a.CreatedAt, &resolvedAt)
+	if err != nil {
+		return nil, false
+	}
+	json.Unmarshal([]byte(groundingJSON), &a.Grounding)
+	if resolvedAt.Valid {
+		t := resolvedAt.Time
+		a.ResolvedAt = &t
+	}
+	return &a, true
+}
+
+func (ps *PgStore) ListGuardApprovals(userID string, status string) []*types.GuardApproval {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	var rows *sql.Rows
+	var err error
+	if status != "" {
+		rows, err = ps.db.QueryContext(ctx, `
+			SELECT id, user_id, agent_name, function_name, check_type, score, threshold, reasoning, input, output, grounding, status, edited_output, feedback, timeout_sec, created_at, resolved_at
+			FROM guard_approvals WHERE user_id = $1 AND status = $2 ORDER BY created_at DESC
+		`, userID, status)
+	} else {
+		rows, err = ps.db.QueryContext(ctx, `
+			SELECT id, user_id, agent_name, function_name, check_type, score, threshold, reasoning, input, output, grounding, status, edited_output, feedback, timeout_sec, created_at, resolved_at
+			FROM guard_approvals WHERE user_id = $1 ORDER BY created_at DESC
+		`, userID)
+	}
+	if err != nil {
+		log.Printf("pgstore: list guard approvals: %v", err)
+		return nil
+	}
+	defer rows.Close()
+
+	var out []*types.GuardApproval
+	for rows.Next() {
+		var a types.GuardApproval
+		var groundingJSON string
+		var resolvedAt sql.NullTime
+		if err := rows.Scan(&a.ID, &a.UserID, &a.AgentName, &a.FunctionName, &a.CheckType,
+			&a.Score, &a.Threshold, &a.Reasoning, &a.Input, &a.Output,
+			&groundingJSON, &a.Status, &a.EditedOutput, &a.Feedback,
+			&a.TimeoutSec, &a.CreatedAt, &resolvedAt); err == nil {
+			json.Unmarshal([]byte(groundingJSON), &a.Grounding)
+			if resolvedAt.Valid {
+				t := resolvedAt.Time
+				a.ResolvedAt = &t
+			}
+			out = append(out, &a)
 		}
 	}
 	return out

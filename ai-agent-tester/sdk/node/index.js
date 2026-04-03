@@ -487,7 +487,7 @@ function configure(config) {
 
   // Build the manifest
   const manifest = {
-    sdk_version: "1.0.0",
+    sdk_version: "1.0.3",
     agent_name: config.name,
     description: config.description || "",
     agent_url: config.url,
@@ -1171,6 +1171,15 @@ async function getPrompt(slug, variables = {}) {
   return content;
 }
 
+// Wire up guard module with shared state
+const guardSdk = require("./guard");
+guardSdk._setStateGetter(() => ({
+  platformUrl: _state.platformUrl,
+  apiKey: _state.apiKey,
+  originalFetch: _state._originalFetch,
+  agentName: _state.agentName,
+}));
+
 module.exports = {
   configure,
   observe,
@@ -1180,6 +1189,11 @@ module.exports = {
   withSpan,
   getActiveSpan,
   getPrompt,
+  guard: guardSdk.guard,
+  GuardError: guardSdk.GuardError,
+  GuardBlockedError: guardSdk.GuardBlockedError,
+  GuardRejectedError: guardSdk.GuardRejectedError,
+  GuardTimeoutError: guardSdk.GuardTimeoutError,
   fileToBase64: evalSdk.fileToBase64,
   evaluate: evalSdk.evaluate,
   ...evalSdk,

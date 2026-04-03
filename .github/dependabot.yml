@@ -1,0 +1,68 @@
+version: 2
+updates:
+  # Go backend
+  - package-ecosystem: "gomod"
+    directory: "/ai-agent-tester"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "go"
+    commit-message:
+      prefix: "chore(go)"
+      
+  # Node.js SDK
+  - package-ecosystem: "npm"
+    directory: "/ai-agent-tester/sdk/node"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "nodejs"
+    commit-message:
+      prefix: "chore(nodejs)"
+    versioning-strategy: increase
+      
+  # Frontend
+  - package-ecosystem: "npm"
+    directory: "/frontend/app"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "frontend"
+    commit-message:
+      prefix: "chore(frontend)"
+    versioning-strategy: increase
+      
+  # Python SDK
+  - package-ecosystem: "pip"
+    directory: "/ai-agent-tester/sdk/python"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "chore(python)"
+      
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci/cd"
+    commit-message:
+      prefix: "chore(ci)"

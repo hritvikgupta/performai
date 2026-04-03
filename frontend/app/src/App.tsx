@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import Sidebar from './components/Sidebar';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
@@ -11,11 +12,13 @@ import Agents from './pages/Agents';
 import Settings from './pages/Settings';
 import Observability from './pages/Observability';
 import Datasets from './pages/Datasets';
+import Approvals from './pages/Approvals';
 import Documentation from './pages/Documentation';
+import { listPendingGuardApprovals } from './api/client';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import './App.css';
 
-type Page = 'dashboard' | 'chat' | 'runs' | 'evaluations' | 'agents' | 'observability' | 'datasets' | 'settings' | 'documentation';
+type Page = 'dashboard' | 'chat' | 'runs' | 'evaluations' | 'agents' | 'observability' | 'approvals' | 'datasets' | 'settings' | 'documentation';
 
 const pagePathMap: Record<Page, string> = {
   dashboard: '/dashboard',
@@ -24,6 +27,7 @@ const pagePathMap: Record<Page, string> = {
   evaluations: '/evaluations',
   agents: '/agents',
   observability: '/observability',
+  approvals: '/approvals',
   datasets: '/datasets',
   settings: '/settings',
   documentation: '/documentation',
@@ -36,6 +40,7 @@ const pathPageMap: Array<{ prefix: string; page: Page }> = [
   { prefix: '/evaluations', page: 'evaluations' },
   { prefix: '/agents', page: 'agents' },
   { prefix: '/observability', page: 'observability' },
+  { prefix: '/approvals', page: 'approvals' },
   { prefix: '/datasets', page: 'datasets' },
   { prefix: '/settings', page: 'settings' },
   { prefix: '/documentation', page: 'documentation' },
@@ -62,6 +67,8 @@ const ProtectedRoute = ({ children }: { children: ReactNode }) => {
 
 const AppShell = ({ children }: { children: ReactNode }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
+  const prevCountRef = useRef(0);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -73,6 +80,30 @@ const AppShell = ({ children }: { children: ReactNode }) => {
     navigate(pagePathMap[page]);
   };
 
+  // Poll for pending guard approvals
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      try {
+        const pending = await listPendingGuardApprovals();
+        if (!active) return;
+        const count = pending?.length || 0;
+        setBadgeCounts((prev) => ({ ...prev, approvals: count }));
+        if (count > prevCountRef.current && prevCountRef.current >= 0) {
+          toast.warning('New guard approval needs review', {
+            action: { label: 'View', onClick: () => navigate('/approvals') },
+          });
+        }
+        prevCountRef.current = count;
+      } catch {
+        // ignore auth errors on poll
+      }
+    };
+    poll();
+    const interval = setInterval(poll, 8000);
+    return () => { active = false; clearInterval(interval); };
+  }, [navigate]);
+
   return (
     <div className="flex h-screen bg-dark-primary overflow-hidden text-text-primary">
       <div className="grain-overlay" />
@@ -82,6 +113,7 @@ const AppShell = ({ children }: { children: ReactNode }) => {
         onPageChange={handlePageChange}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        badgeCounts={badgeCounts}
       />
 
       <main className={`flex-1 overflow-auto transition-all duration-300 ${sidebarCollapsed ? 'ml-14' : 'ml-60'}`}>
@@ -122,6 +154,7 @@ function App() {
         <Route path="/evaluations" element={<ProtectedRoute><AppShell><Evaluations /></AppShell></ProtectedRoute>} />
         <Route path="/agents" element={<ProtectedRoute><AppShell><Agents /></AppShell></ProtectedRoute>} />
         <Route path="/observability" element={<ProtectedRoute><AppShell><Observability /></AppShell></ProtectedRoute>} />
+        <Route path="/approvals" element={<ProtectedRoute><AppShell><Approvals /></AppShell></ProtectedRoute>} />
         <Route path="/datasets" element={<ProtectedRoute><AppShell><Datasets /></AppShell></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><AppShell><Settings /></AppShell></ProtectedRoute>} />
         <Route path="/documentation" element={<Documentation />} />

@@ -1801,7 +1801,7 @@ def configure(
     auth_config = auth or {"type": "none"}
 
     manifest = {
-        "sdk_version": "1.0.0",
+        "sdk_version": "0.1.3",
         "agent_name": name,
         "description": description,
         "agent_url": url,
